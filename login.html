@@ -5,113 +5,133 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chai POS - Login</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="login.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- The enterprise-system.js file contains the secure AuthenticationManager -->
     <script src="enterprise-system.js"></script>
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-art">
+            <div class="text-6xl mb-4">☕</div>
+            <h1>Chai POS</h1>
+            <p>The Perfect Blend for Your Business</p>
+        </div>
+        <div class="login-form">
+            <div class="form-toggle">
+                <button id="login-tab-btn" class="active">Login</button>
+                <button id="signup-tab-btn">Sign Up</button>
+            </div>
+
+            <!-- Login Form -->
+            <div id="login-section">
+                <div class="input-group">
+                    <i data-lucide="mail" class="icon"></i>
+                    <input type="text" id="email-input" placeholder="your-store@example.com or Store Name">
+                </div>
+                <div class="input-group">
+                    <i data-lucide="lock" class="icon"></i>
+                    <input type="password" id="password-input" placeholder="Enter your password">
+                </div>
+                <button id="login-btn" class="primary-btn">Login</button>
+                <div id="login-error" class="error-message"></div>
+                <div id="login-success" class="success-message"></div>
+                <div class="mt-6 border-t pt-6">
+                    <button id="demo-btn" class="secondary-btn">Continue as Guest (Demo)</button>
+                </div>
+            </div>
+
+            <!-- Sign Up Section -->
+            <div id="signup-section" style="display: none;">
+                <div class="input-group">
+                    <i data-lucide="store" class="icon"></i>
+                    <input type="text" id="store-name-input" placeholder="Your Tea Shop Name">
+                </div>
+                <div class="input-group">
+                    <i data-lucide="mail" class="icon"></i>
+                    <input type="email" id="signup-email-input" placeholder="your-email@example.com">
+                </div>
+                <div class="input-group">
+                    <i data-lucide="lock" class="icon"></i>
+                    <input type="password" id="signup-password-input" placeholder="Create a strong password">
+                </div>
+                <div class="input-group">
+                    <i data-lucide="lock" class="icon"></i>
+                    <input type="password" id="confirm-password-input" placeholder="Confirm your password">
+                </div>
+                <button id="signup-btn" class="primary-btn">Create Account</button>
+                <div id="signup-error" class="error-message"></div>
+                <div id="signup-success" class="success-message"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/lucide/dist/umd/lucide.min.js"></script>
 
     <script>
         lucide.createIcons();
 
+        // ==================== UI HANDLERS ====================
+
+        // Use the secure authManager from enterprise-system.js
+        const auth = window.EnterpriseSystem.authManager;
+
+        // Check if user is already logged in and redirect
+        (async () => {
+            const user = await auth.getCurrentUser();
+            if (user) {
+                window.location.href = './POS.html';
+            }
+        })();
+
+        // Tab switching
+        const loginTabBtn = document.getElementById('login-tab-btn');
+        const signupTabBtn = document.getElementById('signup-tab-btn');
+        const loginSection = document.getElementById('login-section');
+        const signupSection = document.getElementById('signup-section');
+
+        loginTabBtn.addEventListener('click', () => {
+            loginSection.style.display = 'block';
+            signupSection.style.display = 'none';
+            loginTabBtn.classList.add('active');
+            signupTabBtn.classList.remove('active');
+        });
+
+        signupTabBtn.addEventListener('click', () => {
+            loginSection.style.display = 'none';
+            signupSection.style.display = 'block';
+            signupTabBtn.classList.add('active');
+            loginTabBtn.classList.remove('active');
+        });
+
+        // Login Handler
+        document.getElementById('login-btn').addEventListener('click', async () => {
+            const email = document.getElementById('email-input').value.trim();
+            const password = document.getElementById('password-input').value;
+
+            document.getElementById('login-error').style.display = 'none';
+            document.getElementById('login-success').style.display = 'none';
+
+            if (!email || !password) {
+                showError('login-error', 'Please fill all fields');
+                return;
+            }
+
+            const result = await auth.signIn(email, password);
+            if (result.success) {
+                showSuccess('login-success', result.message);
+                setTimeout(() => {
+                    window.location.href = './POS.html';
+                }, 1500);
+            } else {
+                showError('login-error', result.error);
+            }
+        });
+
         class ChaiPOSAuth {
             constructor() {
-                this.users = JSON.parse(localStorage.getItem('chai_pos_users')) || {};
-                this.currentUser = JSON.parse(localStorage.getItem('chai_pos_current_user')) || null;
-                this.sessionToken = localStorage.getItem('chai_pos_session') || null;
-            }
-
-            validateEmail(email) {
-                return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-            }
-
-            validatePassword(password) {
-                return password && password.length >= 6;
-            }
-
-            hashPassword(password) {
-                // Simple hash for demo (use bcrypt in production)
-                let hash = 0;
-                for (let i = 0; i < password.length; i++) {
-                    const char = password.charCodeAt(i);
-                    hash = ((hash << 5) - hash) + char;
-                    hash = hash & hash;
-                }
-                return btoa(hash.toString());
-            }
-
-            signup(storeName, email, password, confirmPassword) {
-                if (!storeName.trim()) {
-                    return { success: false, error: 'Store name is required' };
-                }
-                if (!this.validateEmail(email)) {
-                    return { success: false, error: 'Invalid email address' };
-                }
-                if (!this.validatePassword(password)) {
-                    return { success: false, error: 'Password must be at least 6 characters' };
-                }
-                if (password !== confirmPassword) {
-                    return { success: false, error: 'Passwords do not match' };
-                }
-                if (this.users[email]) {
-                    return { success: false, error: 'Email already registered' };
-                }
-
-                const userId = 'user_' + Date.now();
-                this.users[email] = {
-                    id: userId,
-                    storeName,
-                    email,
-                    password: this.hashPassword(password),
-                    createdAt: new Date().toISOString(),
-                    plan: 'free'
-                };
-
-                localStorage.setItem('chai_pos_users', JSON.stringify(this.users));
-                return { success: true, message: 'Account created successfully!' };
-            }
-
-            login(email, password) {
-                const user = this.users[email];
-                if (!user) {
-                    return { success: false, error: 'Email not found' };
-                }
-                if (user.password !== this.hashPassword(password)) {
-                    return { success: false, error: 'Invalid password' };
-                }
-
-                this.currentUser = { id: user.id, storeName: user.storeName, email: user.email, plan: user.plan };
-                this.sessionToken = 'token_' + Date.now();
-                
-                localStorage.setItem('chai_pos_current_user', JSON.stringify(this.currentUser));
-                localStorage.setItem('chai_pos_session', this.sessionToken);
-                localStorage.setItem('userPlan', user.plan);
-                localStorage.setItem('userPlanLevel', user.plan);
-
-                return { success: true, message: 'Login successful!', user: this.currentUser };
-            }
-
-            guestLogin() {
-                this.currentUser = { id: 'guest_' + Date.now(), storeName: 'Guest User', email: 'guest@demo', plan: 'free' };
-                this.sessionToken = 'token_guest_' + Date.now();
-                
-                localStorage.setItem('chai_pos_current_user', JSON.stringify(this.currentUser));
-                localStorage.setItem('chai_pos_session', this.sessionToken);
-                localStorage.setItem('userPlan', 'free');
-                localStorage.setItem('userPlanLevel', 'free');
-                localStorage.setItem('isGuestMode', 'true');
-
-                return { success: true, user: this.currentUser };
-            }
-
-            isAuthenticated() {
-                return !!this.sessionToken && !!this.currentUser;
-            }
-
-            logout() {
-                this.currentUser = null;
-                this.sessionToken = null;
-                localStorage.removeItem('chai_pos_current_user');
-                localStorage.removeItem('chai_pos_session');
-                localStorage.removeItem('isGuestMode');
+                // This insecure class is no longer needed.
+                // We will use the secure `authManager` from enterprise-system.js
             }
         }
     </script>
