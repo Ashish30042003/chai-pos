@@ -504,8 +504,13 @@
         }
 
         async function handleLogout() {
-            // Demo mode: Just go back to login
-            window.location.href = './login.html';
+            // Use the secure authManager to sign out
+            if (window.EnterpriseSystem && window.EnterpriseSystem.authManager) {
+                await window.EnterpriseSystem.authManager.signOut();
+            }
+            // Clear any guest session data and redirect to the main page
+            localStorage.removeItem('isGuestMode');
+            window.location.href = '/'; // Redirect to the new index.html
         }
     </script>
 </body>
