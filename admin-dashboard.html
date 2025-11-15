@@ -41,7 +41,7 @@
                 <button onclick="showSection('reports')" class="nav-btn w-full text-left p-3 rounded-lg hover:bg-amber-800 transition">
                     📈 Reports
                 </button>
-                <button onclick="handleLogout()" class="nav-btn w-full text-left p-3 rounded-lg hover:bg-amber-800 transition text-red-300 mt-auto">
+                <button onclick="handleLogout()" class="nav-btn w-full text-left p-3 rounded-lg hover:bg-amber-800 transition text-red-300">
                     🚪 Logout
                 </button>
             </nav>
@@ -304,5 +304,15 @@
 
     <script src="admin-ui.js"></script>
     <script src="admin-dashboard.js"></script>
+    <script>
+        async function handleLogout() {
+            if (window.EnterpriseSystem && window.EnterpriseSystem.authManager) {
+                await window.EnterpriseSystem.authManager.signOut();
+            }
+            // Clear any guest session data and redirect to the main page
+            localStorage.removeItem('isGuestMode');
+            window.location.href = '/'; // Redirect to the new index.html
+        }
+    </script>
 </body>
 </html>
