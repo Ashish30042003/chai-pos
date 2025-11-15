@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chai POS - Pricing & Plans</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://unpkg.com/heroicons@2.0.13/24/outline/index.js"></script>
+    <link rel="stylesheet" href="pricing.css">
+    <script src="subscription-manager.js"></script>
+</head>
+<body class="bg-gradient-to-br from-amber-50 to-orange-50">
+    <!-- Header -->
+    <header class="header">
+        <div class="max-w-7xl mx-auto px-4 py-6 flex justify-between items-center">
+            <div>
+                <h1 class="text-3xl font-bold text-amber-800">☕ Chai POS</h1>
+                <p class="text-gray-600">Choose Your Perfect Plan</p>
+            </div>
+            <div class="flex gap-4">
+                <button onclick="goBack()" class="px-6 py-2 border-2 border-amber-600 text-amber-600 rounded-lg hover:bg-amber-50 transition">
+                    ← Back
+                </button>
+                <button onclick="handleLogout()" class="px-6 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition">
+                    Logout
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-12">
+        <!-- Billing Toggle -->
+        <div class="flex justify-center mb-12">
+            <div class="inline-flex bg-white rounded-lg border-2 border-amber-200 p-1 billing-toggle">
+                <button onclick="setBillingCycle('monthly')" id="billing-monthly" class="px-6 py-2 rounded-lg font-semibold transition active">
+                    Monthly Billing
+                </button>
+                <button onclick="setBillingCycle('annual')" id="billing-annual" class="px-6 py-2 rounded-lg font-semibold transition">
+                    Annual Billing <span class="text-xs bg-green-200 text-green-800 px-2 py-1 rounded ml-2">Save 15%</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Current Plan Status -->
+        <div id="current-plan-status" class="bg-gradient-to-r from-amber-500 to-orange-500 text-white p-6 rounded-lg mb-12 shadow-lg">
+            <div class="flex justify-between items-center">
+                <div>
+                    <p class="text-sm opacity-90">Current Plan</p>
+                    <h2 id="current-plan-name" class="text-3xl font-bold">Free</h2>
+                </div>
+                <div class="text-right">
+                    <p class="text-4xl font-bold" id="current-plan-price">₹0<span class="text-lg">/mo</span></p>
+                    <p id="plan-status-text" class="text-sm mt-2">Upgrade to unlock premium features</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Plans Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-12">
+            <!-- Free Plan -->
+            <div class="plan-card bg-white">
+                <div class="plan-header">
+                    <h3 class="text-2xl font-bold text-gray-800 mb-2">Free</h3>
+                    <p class="plan-price text-gray-900">₹0</p>
+                    <p class="text-sm text-gray-600 mt-2">Forever free</p>
+                </div>
+                <div class="p-6">
+                    <p class="text-center text-gray-600 text-sm mb-6">Perfect for getting started</p>
+                    <button onclick="upgradePlan('free')" class="w-full bg-gray-500 text-white py-3 rounded-lg font-semibold hover:bg-gray-600 transition mb-6">
+                        <span id="free-btn-text">Current Plan</span>
+                    </button>
+                    <div class="plan-features">
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Basic POS</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Receipt Printing</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> 7-Day History</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Offline Mode</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> 5 MB Storage</div>
+                        <div class="feature-item"><i data-lucide="x" class="icon-cross"></i> Cloud Sync</div>
+                        <div class="feature-item"><i data-lucide="x" class="icon-cross"></i> Customer Mgmt</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Basic Plan -->
+            <div class="plan-card bg-white">
+                <div class="plan-header">
+                    <h3 class="text-2xl font-bold text-blue-800 mb-2">Basic</h3>
+                    <p id="basic-price" class="plan-price text-gray-900">₹299</p>
+                    <p class="text-sm text-gray-600 mt-2">per month</p>
+                </div>
+                <div class="p-6">
+                    <p class="text-center text-gray-600 text-sm mb-6">For growing businesses</p>
+                    <button onclick="upgradePlan('basic')" class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition mb-6">
+                        Choose Plan
+                    </button>
+                    <div class="plan-features">
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Everything in Free</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Cloud Sync</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Customer Management</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Advanced Reports</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> 100 MB Storage</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Email Reports</div>
+                        <div class="feature-item"><i data-lucide="x" class="icon-cross"></i> Multi-Location</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pro Plan - Featured -->
+            <div class="plan-card featured bg-white">
+                <div class="absolute -top-4 left-1/2 transform -translate-x-1/2">
+                    <span class="badge-popular px-4 py-1 rounded-full">MOST POPULAR</span>
+                </div>
+                <div class="plan-header mt-4">
+                    <h3 class="text-2xl font-bold text-purple-800 mb-2">Pro</h3>
+                    <p id="pro-price" class="plan-price text-gray-900">₹999</p>
+                    <p class="text-sm text-gray-600 mt-2">per month</p>
+                </div>
+                <div class="p-6">
+                    <p class="text-center text-gray-600 text-sm mb-6">For established restaurants</p>
+                    <button onclick="upgradePlan('pro')" class="w-full bg-purple-600 text-white py-3 rounded-lg font-semibold hover:bg-purple-700 transition mb-6">
+                        Choose Plan
+                    </button>
+                    <div class="plan-features">
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Everything in Basic</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Multi-Location (up to 5)</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Staff Management</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Inventory Tracking</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> API Access</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> 1 GB Storage</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Analytics Dashboard</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Premium Plan -->
+            <div class="plan-card bg-white">
+                <div class="plan-header">
+                    <h3 class="text-2xl font-bold text-amber-800 mb-2">Premium</h3>
+                    <p id="premium-price" class="plan-price text-gray-900">₹2999</p>
+                    <p class="text-sm text-gray-600 mt-2">per month</p>
+                </div>
+                <div class="p-6">
+                    <p class="text-center text-gray-600 text-sm mb-6">Enterprise-grade solution</p>
+                    <button onclick="upgradePlan('premium')" class="w-full bg-amber-600 text-white py-3 rounded-lg font-semibold hover:bg-amber-700 transition mb-6">
+                        Choose Plan
+                    </button>
+                    <div class="plan-features">
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Everything in Pro</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Unlimited Locations</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Loyalty Program</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> WhatsApp Integration</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Kitchen Display System</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> White Label Option</div>
+                        <div class="feature-item"><i data-lucide="check" class="icon-tick"></i> Dedicated Support</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Feature Comparison -->
+        <div class="bg-white rounded-lg shadow-lg overflow-hidden mb-12">
+            <div class="bg-amber-800 text-white px-6 py-4">
+                <h2 class="text-2xl font-bold">Feature Comparison</h2>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full comparison-table">
+                    <thead class="bg-gray-100 border-b-2 border-gray-300">
+                        <tr>
+                            <th class="text-left font-semibold">Feature</th>
+                            <th class="text-center font-semibold">Free</th>
+                            <th class="text-center font-semibold">Basic</th>
+                            <th class="text-center font-semibold">Pro</th>
+                            <th class="text-center font-semibold">Premium</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="border-b">
+                            <td class="font-semibold">POS & Orders</td>
+                            <td colspan="4"></td>
+                        </tr>
+                        <tr class="border-b bg-gray-50">
+                            <td class="pl-12">Basic POS</td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                        </tr>
+                        <tr class="border-b">
+                            <td class="pl-12">Order History</td>
+                            <td class="text-center">7 days</td>
+                            <td class="text-center">90 days</td>
+                            <td class="text-center">Unlimited</td>
+                            <td class="text-center">Unlimited</td>
+                        </tr>
+                        <tr class="border-b bg-gray-50">
+                            <td class="pl-12">Kitchen Display</td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                        </tr>
+                        <tr class="border-b font-semibold">
+                            <td class="font-semibold">Management</td>
+                            <td colspan="4"></td>
+                        </tr>
+                        <tr class="border-b bg-gray-50">
+                            <td class="pl-12">Customer Mgmt</td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                        </tr>
+                        <tr class="border-b">
+                            <td class="pl-12">Staff Management</td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                        </tr>
+                        <tr class="border-b bg-gray-50">
+                            <td class="pl-12">Inventory Tracking</td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                        </tr>
+                        <tr class="border-b font-semibold">
+                            <td class="font-semibold">Analytics & Reports</td>
+                            <td colspan="4"></td>
+                        </tr>
+                        <tr class="border-b bg-gray-50">
+                            <td class="pl-12">Advanced Reports</td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                        </tr>
+                        <tr class="border-b">
+                            <td class="pl-12">Analytics Dashboard</td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-cross">✗</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                            <td class="text-center"><span class="icon-tick">✓</span></td>
+                        </tr>
+                        <tr class="border-b bg-gray-50 font-semibold">
+                            <td class="font-semibold">Support</td>
+                            <td colspan="4"></td>
+                        </tr>
+                        <tr class="border-b">
+                            <td class="pl-12">Support Channel</td>
+                            <td class="text-center">Community</td>
+                            <td class="text-center">Email</td>
+                            <td class="text-center">Priority</td>
+                            <td class="text-center">Phone</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ROI Calculator -->
+        <div class="roi-calculator text-white rounded-lg shadow-lg p-8 mb-12">
+            <h2 class="text-3xl font-bold mb-6 text-center">ROI Calculator</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                    <label class="block text-sm font-semibold mb-2">Avg Order Value (₹)</label>
+                    <input type="number" id="roi-order-value" value="500" class="w-full px-4 py-2 rounded-lg text-gray-900 font-semibold" onchange="calculateROI()">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-2">Daily Orders</label>
+                    <input type="number" id="roi-daily-orders" value="20" class="w-full px-4 py-2 rounded-lg text-gray-900 font-semibold" onchange="calculateROI()">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-2">Select Plan</label>
+                    <select id="roi-plan" class="w-full px-4 py-2 rounded-lg text-gray-900 font-semibold" onchange="calculateROI()">
+                        <option value="free">Free</option>
+                        <option value="basic">Basic</option>
+                        <option value="pro" selected>Pro</option>
+                        <option value="premium">Premium</option>
+                    </select>
+                </div>
+            </div>
+            <div id="roi-result" class="mt-6 text-center">
+                <!-- Results will be displayed here -->
+            </div>
+        </div>
+
+        <!-- CTA Section -->
+        <div class="cta-section rounded-lg shadow-lg p-12 text-center">
+            <h2 class="text-3xl font-bold text-amber-800 mb-4">Ready to Transform Your Business?</h2>
+            <p class="text-gray-600 text-lg mb-8">Start with free tier, upgrade anytime. No credit card required.</p>
+            <button onclick="upgradePlan('pro')" class="bg-gradient-to-r from-amber-600 to-orange-600 text-white px-8 py-3 rounded-lg font-bold text-lg hover:shadow-lg transition">
+                Get Started with Pro Plan
+            </button>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-amber-900 text-white mt-12 py-6">
+        <div class="max-w-7xl mx-auto px-4 text-center">
+            <p>&copy; 2025 Chai POS. All rights reserved. | <a href="#" class="hover:underline">Terms</a> | <a href="#" class="hover:underline">Privacy</a></p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/lucide/dist/umd/lucide.min.js"></script>
+    <script>
+        lucide.createIcons();
+
+        // Initialize variables
+        let currentPlan = 'free';
+        let billingCycle = 'monthly';
+
+        // Supabase client setup
+        const SUPABASE_URL = 'https://stxehkasvwxkbpoiifir.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0eGVoa2Fzdnd4a2Jwb2lpZmlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5MjIxMDgsImV4cCI6MjA3ODQ5ODEwOH0.Fl6kEg99OuveCLrGp2DdECgxrVEooovn6QgKqRZokZY';
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // Razorpay Key ID (this is public)
+        const RAZORPAY_KEY_ID = 'rzp_test_YOUR_PUBLIC_KEY_ID'; // <-- IMPORTANT: Add your Razorpay Key ID here
+
+        // Initialize on load
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadUserPlan();
+            setBillingCycle('monthly');
+            calculateROI();
+        });
+
+        async function loadUserPlan() {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user) {
+                const { data, error } = await supabase
+                    .from('subscriptions')
+                    .select('plan')
+                    .eq('user_id', user.id)
+                    .single();
+
+                if (data && !error) {
+                    currentPlan = data.plan;
+                } else {
+                    currentPlan = 'free';
+                }
+            } else {
+                // Fallback for guest/logged-out users
+                currentPlan = localStorage.getItem('userPlanLevel') || 'free';
+            }
+            updatePlanDisplay();
+        }
+
+        function updatePlanDisplay() {
+            // Reset all plan buttons to "Choose Plan"
+            document.querySelectorAll('[id$="-btn-text"]').forEach(btn => {
+                if (btn) btn.textContent = 'Choose Plan';
+            });
+        
+            // Set the current plan's button text
+            const currentPlanBtn = document.getElementById(`${currentPlan}-btn-text`);
+            if (currentPlanBtn) {
+                currentPlanBtn.textContent = 'Current Plan';
+            }
+        
+            // Update the header display for the current plan
+            const planDetails = SUBSCRIPTION_PLANS[currentPlan];
+            if (planDetails) {
+                document.getElementById('current-plan-name').textContent = planDetails.name;
+                const priceText = planDetails.price > 0 ? `/mo` : '';
+                document.getElementById('current-plan-price').innerHTML = `₹${planDetails.price}<span class="text-lg">${priceText}</span>`;
+            }
+        }
+
+        function setBillingCycle(cycle) {
+            billingCycle = cycle;
+            document.getElementById('billing-monthly').classList.toggle('active', cycle === 'monthly');
+            document.getElementById('billing-annual').classList.toggle('active', cycle === 'annual');
+
+            // Update prices
+            updatePricesDisplay();
+        }
+
+        function updatePricesDisplay() {
+            const pricing = new PricingCalculator();
+            const plans = ['basic', 'pro', 'premium'];
+
+            plans.forEach(plan => {
+                const priceEl = document.getElementById(`${plan}-price`);
+                if (billingCycle === 'annual') {
+                    const annualPrice = pricing.getAnnualPrice(plan);
+                    priceEl.innerHTML = `₹${annualPrice}<span class="text-sm">/year</span>`;
+                } else {
+                    const monthlyPrice = pricing.getMonthlyPrice(plan);
+                    priceEl.innerHTML = `₹${monthlyPrice}<span class="text-sm">/mo</span>`;
+                }
+            });
+        }
+
+        async function upgradePlan(plan) {
+            if (plan === currentPlan) {
+                alert('You are already on this plan');
+                return;
+            }
+
+            // Step 1: Call the Edge Function to create a payment order
+            const { data: order, error } = await supabase.functions.invoke('create-payment-order', {
+                body: { plan, billingCycle },
+            });
+
+            if (error) {
+                alert(`Error: ${error.message}`);
+                return;
+            }
+
+            // Step 2: Open Razorpay Checkout with the order_id from the function
+            const options = {
+                key: RAZORPAY_KEY_ID,
+                amount: order.amount,
+                currency: order.currency,
+                name: 'Chai POS',
+                description: `Upgrade to ${SUBSCRIPTION_PLANS[plan].name} Plan`,
+                order_id: order.id,
+                handler: async function (response) {
+                    // Step 3: Payment is successful, now verify it on the server
+                    await verifyPayment(response, plan);
+                },
+                prefill: {
+                    name: 'Your Store Name',
+                    email: 'your-email@example.com',
+                },
+                notes: {
+                    address: 'Chai POS Corporate Office'
+                },
+                theme: {
+                    color: '#78350f'
+                }
+            };
+
+            const rzp = new Razorpay(options);
+            rzp.open();
+        }
+
+        async function verifyPayment(paymentResponse, plan) {
+            const {
+                razorpay_payment_id,
+                razorpay_order_id,
+                razorpay_signature
+            } = paymentResponse;
+
+            const { data, error } = await supabase.functions.invoke('verify-payment', {
+                body: {
+                    orderId: razorpay_order_id,
+                    paymentId: razorpay_payment_id,
+                    signature: razorpay_signature,
+                    plan: plan,
+                    billingCycle: billingCycle
+                },
+            });
+
+            if (error) {
+                alert(`Verification Failed: ${error.message}`);
+            } else if (data.success) {
+                alert('✅ Payment Successful! Your plan has been upgraded.');
+                // Update UI to reflect the new plan
+                currentPlan = plan;
+                localStorage.setItem('userPlan', SUBSCRIPTION_PLANS[plan].name);
+                localStorage.setItem('userPlanLevel', plan);
+                updatePlanDisplay();
+            }
+        }
+
+        function initiatePayment(plan, amount) {
+            alert(`Razorpay payment form would open here for ₹${amount} to upgrade to ${plan} plan`);
+            // TODO: Integrate Razorpay payment gateway
+        }
+
+        function calculateROI() {
+            const orderValue = parseFloat(document.getElementById('roi-order-value').value) || 0;
+            const dailyOrders = parseFloat(document.getElementById('roi-daily-orders').value) || 0;
+            const plan = document.getElementById('roi-plan').value;
+
+            const pricing = new PricingCalculator();
+            const roiData = pricing.calculateROI(plan, orderValue, dailyOrders);
+
+            const resultDiv = document.getElementById('roi-result');
+            resultDiv.innerHTML = `
+                <div class="grid grid-cols-3 gap-4 text-center">
+                    <div>
+                        <p class="text-sm opacity-90">Monthly Revenue</p>
+                        <p class="text-3xl font-bold">₹${roiData.monthlyRevenue.toLocaleString()}</p>
+                    </div>
+                    <div>
+                        <p class="text-sm opacity-90">Plan Cost</p>
+                        <p class="text-3xl font-bold">₹${roiData.monthlyPrice}</p>
+                    </div>
+                    <div>
+                        <p class="text-sm opacity-90">ROI</p>
+                        <p class="text-3xl font-bold">${!isNaN(roiData.roi) ? roiData.roi + '%' : roiData.roi}</p>
+                    </div>
+                </div>
+                <p class="mt-4 text-sm opacity-90">Payback period: <strong>${roiData.paybackDays} days</strong></p>
+            `;
+        }
+
+        function goBack() {
+            window.location.href = './POS.html';
+        }
+
+        async function handleLogout() {
+            // Demo mode: Just go back to login
+            window.location.href = './login.html';
+        }
+    </script>
+</body>
+</html>

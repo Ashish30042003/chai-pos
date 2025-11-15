@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chai POS - Login</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- The enterprise-system.js file contains the secure AuthenticationManager -->
+    <script src="enterprise-system.js"></script>
+
+    <script>
+        lucide.createIcons();
+
+        class ChaiPOSAuth {
+            constructor() {
+                this.users = JSON.parse(localStorage.getItem('chai_pos_users')) || {};
+                this.currentUser = JSON.parse(localStorage.getItem('chai_pos_current_user')) || null;
+                this.sessionToken = localStorage.getItem('chai_pos_session') || null;
+            }
+
+            validateEmail(email) {
+                return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+            }
+
+            validatePassword(password) {
+                return password && password.length >= 6;
+            }
+
+            hashPassword(password) {
+                // Simple hash for demo (use bcrypt in production)
+                let hash = 0;
+                for (let i = 0; i < password.length; i++) {
+                    const char = password.charCodeAt(i);
+                    hash = ((hash << 5) - hash) + char;
+                    hash = hash & hash;
+                }
+                return btoa(hash.toString());
+            }
+
+            signup(storeName, email, password, confirmPassword) {
+                if (!storeName.trim()) {
+                    return { success: false, error: 'Store name is required' };
+                }
+                if (!this.validateEmail(email)) {
+                    return { success: false, error: 'Invalid email address' };
+                }
+                if (!this.validatePassword(password)) {
+                    return { success: false, error: 'Password must be at least 6 characters' };
+                }
+                if (password !== confirmPassword) {
+                    return { success: false, error: 'Passwords do not match' };
+                }
+                if (this.users[email]) {
+                    return { success: false, error: 'Email already registered' };
+                }
+
+                const userId = 'user_' + Date.now();
+                this.users[email] = {
+                    id: userId,
+                    storeName,
+                    email,
+                    password: this.hashPassword(password),
+                    createdAt: new Date().toISOString(),
+                    plan: 'free'
+                };
+
+                localStorage.setItem('chai_pos_users', JSON.stringify(this.users));
+                return { success: true, message: 'Account created successfully!' };
+            }
+
+            login(email, password) {
+                const user = this.users[email];
+                if (!user) {
+                    return { success: false, error: 'Email not found' };
+                }
+                if (user.password !== this.hashPassword(password)) {
+                    return { success: false, error: 'Invalid password' };
+                }
+
+                this.currentUser = { id: user.id, storeName: user.storeName, email: user.email, plan: user.plan };
+                this.sessionToken = 'token_' + Date.now();
+                
+                localStorage.setItem('chai_pos_current_user', JSON.stringify(this.currentUser));
+                localStorage.setItem('chai_pos_session', this.sessionToken);
+                localStorage.setItem('userPlan', user.plan);
+                localStorage.setItem('userPlanLevel', user.plan);
+
+                return { success: true, message: 'Login successful!', user: this.currentUser };
+            }
+
+            guestLogin() {
+                this.currentUser = { id: 'guest_' + Date.now(), storeName: 'Guest User', email: 'guest@demo', plan: 'free' };
+                this.sessionToken = 'token_guest_' + Date.now();
+                
+                localStorage.setItem('chai_pos_current_user', JSON.stringify(this.currentUser));
+                localStorage.setItem('chai_pos_session', this.sessionToken);
+                localStorage.setItem('userPlan', 'free');
+                localStorage.setItem('userPlanLevel', 'free');
+                localStorage.setItem('isGuestMode', 'true');
+
+                return { success: true, user: this.currentUser };
+            }
+
+            isAuthenticated() {
+                return !!this.sessionToken && !!this.currentUser;
+            }
+
+            logout() {
+                this.currentUser = null;
+                this.sessionToken = null;
+                localStorage.removeItem('chai_pos_current_user');
+                localStorage.removeItem('chai_pos_session');
+                localStorage.removeItem('isGuestMode');
+            }
+        }
+    </script>
+</body>
+</html>

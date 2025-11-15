@@ -1,0 +1,139 @@
+/* Custom styles for the login page */
+body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #fdf8f2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+}
+
+.login-container {
+    display: flex;
+    width: 100%;
+    max-width: 900px;
+    margin: 1rem;
+    background: white;
+    border-radius: 1.5rem;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+}
+
+.login-art {
+    flex: 1;
+    background: linear-gradient(135deg, #78350f 0%, #b45309 100%);
+    color: white;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 3rem;
+    text-align: center;
+}
+
+.login-art h1 {
+    font-size: 3rem;
+    font-weight: bold;
+    margin-bottom: 1rem;
+}
+
+.login-art p {
+    font-size: 1.125rem;
+    color: #fde68a;
+}
+
+.login-form {
+    flex: 1;
+    padding: 3rem;
+}
+
+.form-toggle {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 2rem;
+}
+
+.form-toggle button {
+    background: none;
+    border: none;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #9ca3af;
+    padding: 0.5rem 1rem;
+    cursor: pointer;
+    transition: color 0.3s ease;
+}
+
+.form-toggle button.active {
+    color: #78350f;
+    border-bottom: 3px solid #78350f;
+}
+
+.input-group {
+    position: relative;
+    margin-bottom: 1.5rem;
+}
+
+.input-group input {
+    width: 100%;
+    padding: 1rem 1rem 1rem 3rem;
+    border: 2px solid #d1d5db;
+    border-radius: 0.75rem;
+    font-size: 1rem;
+    transition: border-color 0.3s ease;
+}
+
+.input-group input:focus {
+    outline: none;
+    border-color: #f97316;
+}
+
+.input-group .icon {
+    position: absolute;
+    top: 50%;
+    left: 1rem;
+    transform: translateY(-50%);
+    color: #9ca3af;
+}
+
+.error-message {
+    color: #dc2626;
+    font-size: 0.875rem;
+    margin-top: 0.5rem;
+    display: none;
+}
+
+.success-message {
+    color: #16a34a;
+    font-size: 0.875rem;
+    margin-top: 0.5rem;
+    display: none;
+}
+
+.primary-btn {
+    width: 100%;
+    background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+    color: white;
+    font-weight: bold;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    transition: box-shadow 0.3s ease;
+}
+
+.primary-btn:hover {
+    box-shadow: 0 10px 15px -3px rgba(249, 115, 22, 0.3);
+}
+
+.secondary-btn {
+    width: 100%;
+    background-color: #e5e7eb;
+    color: #374151;
+    font-weight: bold;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    transition: background-color 0.3s ease;
+}
+
+.secondary-btn:hover {
+    background-color: #d1d5db;
+}

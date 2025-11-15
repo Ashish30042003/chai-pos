@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chai POS - Admin Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="subscription-manager.js"></script>
+    <script src="enterprise-system.js"></script>
+    <style>
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+        .stat-card { transition: transform 0.3s ease; }
+        .stat-card:hover { transform: translateY(-5px); }
+        .chart-container { height: 300px; }
+        .tab-active { border-bottom: 3px solid #b45309; color: #b45309; }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="min-h-screen flex">
+        <!-- Sidebar -->
+        <aside class="w-64 bg-amber-900 text-white p-6 hidden md:block">
+            <div class="mb-8">
+                <h1 class="text-2xl font-bold">☕ Chai POS</h1>
+                <p class="text-sm text-amber-200">Admin Dashboard</p>
+            </div>
+            
+            <nav class="space-y-4">
+                <button onclick="showSection('dashboard')" class="nav-btn w-full text-left p-3 rounded-lg hover:bg-amber-800 transition">
+                    📊 Dashboard
+                </button>
+                <button onclick="showSection('subscribers')" class="nav-btn w-full text-left p-3 rounded-lg hover:bg-amber-800 transition">
+                    👥 Subscribers
+                </button>
+                <button onclick="showSection('payments')" class="nav-btn w-full text-left p-3 rounded-lg hover:bg-amber-800 transition">
+                    💳 Payments
+                </button>
+                <button onclick="showSection('orders')" class="nav-btn w-full text-left p-3 rounded-lg hover:bg-amber-800 transition">
+                    📦 Orders
+                </button>
+                <button onclick="showSection('reports')" class="nav-btn w-full text-left p-3 rounded-lg hover:bg-amber-800 transition">
+                    📈 Reports
+                </button>
+                <button onclick="handleLogout()" class="nav-btn w-full text-left p-3 rounded-lg hover:bg-amber-800 transition text-red-300">
+                    🚪 Logout
+                </button>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1">
+            <!-- Header -->
+            <header class="bg-white shadow-md p-6 flex justify-between items-center">
+                <h2 id="page-title" class="text-2xl font-bold text-amber-800">Dashboard</h2>
+                <div class="flex items-center gap-4">
+                    <span id="connection-status" class="text-green-600">✓ Online</span>
+                    <button id="user-menu-btn" class="bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700">
+                        <span id="user-email">User</span> ▼
+                    </button>
+                </div>
+            </header>
+
+            <!-- Content Area -->
+            <div class="p-6">
+                <!-- Dashboard Section -->
+                <section id="dashboard-section" class="space-y-6">
+                    <!-- Stats Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div class="stat-card bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-gray-600 text-sm font-semibold">Total Subscribers</h3>
+                            <p class="text-3xl font-bold text-amber-800 mt-2">
+                                <span id="stat-total-subscribers">0</span>
+                            </p>
+                            <p class="text-xs text-gray-500 mt-2" id="stat-subscribers-change">↑ 12% from last month</p>
+                        </div>
+
+                        <div class="stat-card bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-gray-600 text-sm font-semibold">Monthly Revenue</h3>
+                            <p class="text-3xl font-bold text-green-600 mt-2">
+                                ₹<span id="stat-monthly-revenue">0</span>
+                            </p>
+                            <p class="text-xs text-gray-500 mt-2" id="stat-revenue-change">↑ 8% from last month</p>
+                        </div>
+
+                        <div class="stat-card bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-gray-600 text-sm font-semibold">Total Orders</h3>
+                            <p class="text-3xl font-bold text-blue-600 mt-2">
+                                <span id="stat-total-orders">0</span>
+                            </p>
+                            <p class="text-xs text-gray-500 mt-2" id="stat-orders-change">↑ 5% from last month</p>
+                        </div>
+
+                        <div class="stat-card bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-gray-600 text-sm font-semibold">Avg Order Value</h3>
+                            <p class="text-3xl font-bold text-purple-600 mt-2">
+                                ₹<span id="stat-avg-order">0</span>
+                            </p>
+                            <p class="text-xs text-gray-500 mt-2">Per transaction</p>
+                        </div>
+                    </div>
+
+                    <!-- Subscription Breakdown -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-lg font-semibold text-amber-800 mb-4">📊 Subscription Plans</h3>
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center p-3 bg-gray-50 rounded">
+                                    <span>🆓 Free</span>
+                                    <span class="font-bold" id="plan-free">0</span>
+                                </div>
+                                <div class="flex justify-between items-center p-3 bg-blue-50 rounded">
+                                    <span>💙 Basic (₹299)</span>
+                                    <span class="font-bold text-blue-600" id="plan-basic">0</span>
+                                </div>
+                                <div class="flex justify-between items-center p-3 bg-purple-50 rounded">
+                                    <span>💜 Pro (₹999)</span>
+                                    <span class="font-bold text-purple-600" id="plan-pro">0</span>
+                                </div>
+                                <div class="flex justify-between items-center p-3 bg-gold-50 rounded">
+                                    <span>💛 Premium (₹2999)</span>
+                                    <span class="font-bold text-yellow-600" id="plan-premium">0</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-lg font-semibold text-amber-800 mb-4">💰 Revenue Breakdown</h3>
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center">
+                                    <span>Basic Plans</span>
+                                    <span class="font-bold text-blue-600">₹<span id="rev-basic">0</span></span>
+                                </div>
+                                <div class="w-full bg-blue-200 rounded h-2">
+                                    <div id="rev-basic-bar" class="bg-blue-600 h-2 rounded" style="width: 0%"></div>
+                                </div>
+
+                                <div class="flex justify-between items-center pt-3">
+                                    <span>Pro Plans</span>
+                                    <span class="font-bold text-purple-600">₹<span id="rev-pro">0</span></span>
+                                </div>
+                                <div class="w-full bg-purple-200 rounded h-2">
+                                    <div id="rev-pro-bar" class="bg-purple-600 h-2 rounded" style="width: 0%"></div>
+                                </div>
+
+                                <div class="flex justify-between items-center pt-3">
+                                    <span>Premium Plans</span>
+                                    <span class="font-bold text-yellow-600">₹<span id="rev-premium">0</span></span>
+                                </div>
+                                <div class="w-full bg-yellow-200 rounded h-2">
+                                    <div id="rev-premium-bar" class="bg-yellow-600 h-2 rounded" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Subscribers Section -->
+                <section id="subscribers-section" class="hidden">
+                    <div class="bg-white rounded-lg shadow-md p-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-lg font-semibold text-amber-800">All Subscribers</h3>
+                            <input type="text" id="subscriber-search" placeholder="Search email..." class="px-4 py-2 border rounded-lg">
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Email</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Plan</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Status</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Start Date</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Next Billing</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="subscribers-table" class="divide-y">
+                                    <tr class="text-center">
+                                        <td colspan="6" class="py-8 text-gray-500">Loading...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Payments Section -->
+                <section id="payments-section" class="hidden">
+                    <div class="bg-white rounded-lg shadow-md p-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-lg font-semibold text-amber-800">Payment History</h3>
+                            <select id="payment-filter" class="px-4 py-2 border rounded-lg">
+                                <option value="all">All Time</option>
+                                <option value="7">Last 7 Days</option>
+                                <option value="30">Last 30 Days</option>
+                                <option value="90">Last 90 Days</option>
+                            </select>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">User Email</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Plan</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Amount</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Status</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Date</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="payments-table" class="divide-y">
+                                    <tr class="text-center">
+                                        <td colspan="6" class="py-8 text-gray-500">Loading...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Orders Section -->
+                <section id="orders-section" class="hidden">
+                    <div class="bg-white rounded-lg shadow-md p-6">
+                        <h3 class="text-lg font-semibold text-amber-800 mb-4">Recent Orders</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">User</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Amount</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Items</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Date</th>
+                                        <th class="px-4 py-3 text-left text-sm font-semibold">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="orders-table" class="divide-y">
+                                    <tr class="text-center">
+                                        <td colspan="5" class="py-8 text-gray-500">Loading...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Reports Section -->
+                <section id="reports-section" class="hidden">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-lg font-semibold text-amber-800 mb-4">📋 Report Options</h3>
+                            <div class="space-y-3">
+                                <button onclick="generateReport('subscribers')" class="w-full bg-blue-600 text-white p-3 rounded-lg hover:bg-blue-700">
+                                    📊 Subscriber Report
+                                </button>
+                                <button onclick="generateReport('revenue')" class="w-full bg-green-600 text-white p-3 rounded-lg hover:bg-green-700">
+                                    💰 Revenue Report
+                                </button>
+                                <button onclick="generateReport('orders')" class="w-full bg-purple-600 text-white p-3 rounded-lg hover:bg-purple-700">
+                                    📦 Orders Report
+                                </button>
+                                <button onclick="generateReport('payments')" class="w-full bg-amber-600 text-white p-3 rounded-lg hover:bg-amber-700">
+                                    💳 Payments Report
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-lg font-semibold text-amber-800 mb-4">📅 Date Range</h3>
+                            <div class="space-y-3">
+                                <div>
+                                    <label class="block text-sm font-medium mb-1">From Date</label>
+                                    <input type="date" id="report-from-date" class="w-full border p-2 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-1">To Date</label>
+                                    <input type="date" id="report-to-date" class="w-full border p-2 rounded">
+                                </div>
+                                <button onclick="downloadReport()" class="w-full bg-amber-800 text-white p-3 rounded-lg hover:bg-amber-900">
+                                    ⬇️ Download Report
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal for Refunds -->
+    <div id="refund-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
+            <h3 class="text-lg font-semibold mb-4">Issue Refund</h3>
+            <input type="number" id="refund-amount" placeholder="Refund Amount" class="w-full border p-2 rounded mb-4">
+            <textarea id="refund-reason" placeholder="Reason for refund" class="w-full border p-2 rounded mb-4"></textarea>
+            <div class="flex gap-2">
+                <button onclick="confirmRefund()" class="flex-1 bg-green-600 text-white p-2 rounded hover:bg-green-700">
+                    Confirm
+                </button>
+                <button onclick="closeModal('refund-modal')" class="flex-1 bg-gray-300 text-gray-800 p-2 rounded hover:bg-gray-400">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="admin-ui.js"></script>
+    <script src="admin-dashboard.js"></script>
+</body>
+</html>
