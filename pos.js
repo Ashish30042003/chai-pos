@@ -1,10 +1,8 @@
 // Supabase Configuration
-let supabaseClient = null;
-let isSupabaseConnected = false;
-
-// Your Supabase Credentials
+// These credentials are public and safe to use in client-side code.
 const SUPABASE_URL = 'https://stxehkasvwxkbpoiifir.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0eGVoa2Fzdnd4a2Jwb2lpZmlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5MjIxMDgsImV4cCI6MjA3ODQ5ODEwOH0.Fl6kEg99OuveCLrGp2DdECgxrVEooovn6QgKqRZokZY';
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const defaultConfig = {
     store_name: "चहा कॉर्नर POS",
@@ -24,32 +22,64 @@ const defaultMenuItems = [
 ];
 
 let menuItems = [], currentOrder = [], allOrders = [], lastReceiptData = null;
+let currentUser = null;
+let isGuestMode = false;
 
 document.addEventListener('DOMContentLoaded', initializeApp);
 
-function initializeApp() {
-    loadMenuFromStorage(); loadOrdersFromStorage();
+async function initializeApp() {
+    const { data: { user } } = await supabase.auth.getUser();
+    currentUser = user;
+    isGuestMode = localStorage.getItem('isGuestMode') === 'true';
+
+    if (!currentUser && !isGuestMode) {
+        // If no user and not in guest mode, redirect to login
+        window.location.href = '/';
+        return;
+    }
+
+    if (isGuestMode) {
+        console.log('Running in Guest Mode');
+        loadLocalData();
+    } else {
+        console.log('User logged in:', currentUser.email);
+        await loadCloudData();
+    }
+
     document.getElementById('store-title').textContent = defaultConfig.store_name;
     document.getElementById('currency-display').textContent = defaultConfig.currency_symbol;
     document.getElementById('currency-subtotal').textContent = defaultConfig.currency_symbol;
     document.getElementById('currency-total').textContent = defaultConfig.currency_symbol;
-    renderMenuItems(); renderManageItems(); renderOrderHistory(); updateCurrentDate(); updateDailyTotal();
+
+    renderAll();
     setupEventListeners();
 }
 
-function loadMenuFromStorage() {
+function renderAll() {
+    renderMenuItems();
+    // renderManageItems(); // This function is not defined in pos.js
+    renderOrderHistory();
+    updateCurrentDate();
+    updateDailyTotal();
+}
+
+function loadLocalData() {
     const storedMenu = localStorage.getItem('posMenuItems');
     menuItems = storedMenu ? JSON.parse(storedMenu) : [...defaultMenuItems];
     if (!storedMenu) saveMenuToStorage();
-}
 
-function saveMenuToStorage() { localStorage.setItem('posMenuItems', JSON.stringify(menuItems)); }
-
-function loadOrdersFromStorage() {
     const storedOrders = localStorage.getItem('posAllOrders');
     if (storedOrders) allOrders = JSON.parse(storedOrders);
 }
 
+async function loadCloudData() {
+    // In a real app, you would fetch menu and orders from Supabase here
+    // For now, we continue to use localStorage as the primary source for simplicity
+    // but will save completed orders to the cloud.
+    loadLocalData();
+}
+
+function saveMenuToStorage() { localStorage.setItem('posMenuItems', JSON.stringify(menuItems)); }
 function saveOrdersToStorage() { localStorage.setItem('posAllOrders', JSON.stringify(allOrders)); }
 
 function renderMenuItems() {
@@ -163,35 +193,6 @@ function setupEventListeners() {
     document.getElementById('close-mobile-order-btn').addEventListener('click', () => hideModal('mobile-order-modal'));
     document.getElementById('mobile-clear-order').addEventListener('click', clearOrder);
     document.getElementById('mobile-complete-order').addEventListener('click', handleCompleteOrder);
-    document.getElementById('open-settings-btn').addEventListener('click', () => showModal('settings-modal'));
-    document.getElementById('close-settings-btn').addEventListener('click', () => hideModal('settings-modal'));
-    document.getElementById('add-item-btn').addEventListener('click', handleAddNewItem);
-    document.getElementById('manage-items-list').addEventListener('click', handleManageItemsClick);
-    document.getElementById('export-data-btn').addEventListener('click', handleExportData);
-    document.getElementById('import-data-btn').addEventListener('click', () => document.getElementById('import-file-input').click());
-    document.getElementById('import-file-input').addEventListener('change', handleImportData);
-    document.getElementById('open-history-btn').addEventListener('click', () => showModal('history-modal'));
-    document.getElementById('close-history-btn').addEventListener('click', () => hideModal('history-modal'));
-    document.getElementById('history-date-picker').addEventListener('change', renderOrderHistory);
-    document.getElementById('open-reports-btn').addEventListener('click', () => showModal('reports-modal'));
-    document.getElementById('close-reports-btn').addEventListener('click', () => hideModal('reports-modal'));
-    document.getElementById('generate-report-btn').addEventListener('click', handleGenerateReport);
-    document.getElementById('close-receipt-btn').addEventListener('click', () => hideModal('receipt-modal'));
-    document.getElementById('print-receipt-btn').addEventListener('click', handlePrintReceipt);
-    ['settings-modal', 'history-modal', 'reports-modal', 'receipt-modal', 'mobile-order-modal'].forEach(id => {
-        document.getElementById(id).addEventListener('click', (e) => { if (e.target.id === id) hideModal(id); });
-    });
-    
-    // Supabase event listeners
-    document.getElementById('setup-supabase-btn').addEventListener('click', () => showModal('supabase-modal'));
-    document.getElementById('close-supabase-modal-btn').addEventListener('click', () => hideModal('supabase-modal'));
-    document.getElementById('save-supabase-btn').addEventListener('click', handleSupabaseSetup);
-    document.getElementById('sync-to-cloud-btn').addEventListener('click', handleSyncToCloud);
-    document.getElementById('sync-from-cloud-btn').addEventListener('click', handleSyncFromCloud);
-    document.getElementById('supabase-modal').addEventListener('click', (e) => { if (e.target.id === 'supabase-modal') hideModal('supabase-modal'); });
-    
-    // Check for saved Supabase credentials on load
-    checkSupabaseConnection();
     
     setInterval(updateCurrentDate, 60000);
 }
@@ -224,23 +225,51 @@ function updateQuantity(index, change) {
 
 function clearOrder() { currentOrder = []; renderCurrentOrder(); }
 
-function handleCompleteOrder() {
+async function handleCompleteOrder() {
     if (currentOrder.length === 0) { showToast("Order is empty!", "error"); return; }
     showLoading();
+
     const orderTotal = currentOrder.reduce((sum, item) => sum + item.total, 0);
-    const orderData = { id: `order-${Date.now()}`, items: [...currentOrder], total: orderTotal, timestamp: new Date().toISOString() };
+    const orderTimestamp = new Date().toISOString();
+    const orderData = {
+        id: `order-${Date.now()}`,
+        items: [...currentOrder],
+        total: orderTotal,
+        timestamp: orderTimestamp,
+        user_id: currentUser ? currentUser.id : null
+    };
+
     let stockUpdated = updateStock();
     if (!stockUpdated) {
         hideLoading();
         showToast("Stock error. Please check cart.", "error");
-        renderMenuItems(); renderCurrentOrder();
+        renderMenuItems();
+        renderCurrentOrder();
         return;
     }
+
+    // Save to local storage first (for offline reliability)
     allOrders.push(orderData);
     saveOrdersToStorage();
     saveMenuToStorage();
+
+    // If online, save to Supabase
+    if (currentUser && !isGuestMode) {
+        const { error } = await supabase.from('orders').insert({
+            user_id: orderData.user_id,
+            total: orderData.total,
+            items: orderData.items,
+            created_at: orderData.timestamp
+        });
+        if (error) {
+            showToast('Could not save order to cloud.', 'error');
+            console.error('Supabase order insert error:', error);
+        }
+    }
+
     lastReceiptData = orderData;
     currentOrder = [];
+
     setTimeout(() => {
         hideLoading(); renderCurrentOrder(); updateDailyTotal(); renderOrderHistory(); renderMenuItems(); renderManageItems();
         hideModal('mobile-order-modal'); showSuccess();
@@ -259,130 +288,6 @@ function updateStock() {
         menuItem.stock -= orderItem.quantity;
     }
     return true;
-}
-
-function handleAddNewItem() {
-    const name = document.getElementById('new-item-name').value;
-    const price = parseFloat(document.getElementById('new-item-price').value);
-    const icon = document.getElementById('new-item-icon').value;
-    const stock = parseInt(document.getElementById('new-item-stock').value);
-    if (!name || !price || !icon || isNaN(stock)) { showToast("Please fill all fields correctly.", "error"); return; }
-    if (price <= 0 || stock < 0) { showToast("Price and stock must be positive numbers.", "error"); return; }
-    const newItem = { id: `item-${Date.now()}`, name, price, icon, stock };
-    menuItems.push(newItem); saveMenuToStorage();
-    renderMenuItems(); renderManageItems();
-    document.getElementById('new-item-name').value = '';
-    document.getElementById('new-item-price').value = '';
-    document.getElementById('new-item-icon').value = '';
-    document.getElementById('new-item-stock').value = '';
-    showToast("New item added successfully!", "success");
-}
-
-function handleManageItemsClick(e) {
-    const removeBtn = e.target.closest('.remove-item-btn');
-    const resetBtn = e.target.closest('.reset-stock-btn');
-    if (removeBtn) {
-        const id = removeBtn.dataset.id;
-        menuItems = menuItems.filter(item => item.id !== id);
-        saveMenuToStorage(); renderMenuItems(); renderManageItems();
-        showToast("Item removed.", "success");
-    }
-    if (resetBtn) {
-        const id = resetBtn.dataset.id;
-        const newStock = prompt("Enter new stock quantity for this item:");
-        if (newStock !== null && !isNaN(parseInt(newStock)) && parseInt(newStock) >= 0) {
-            const item = menuItems.find(item => item.id === id);
-            if (item) {
-                item.stock = parseInt(newStock);
-                saveMenuToStorage(); renderMenuItems(); renderManageItems();
-                showToast("Stock updated.", "success");
-            }
-        } else if (newStock !== null) showToast("Invalid stock amount.", "error");
-    }
-}
-
-function handleExportData() {
-    const backupData = { menuItems, allOrders, exportDate: new Date().toISOString(), storeConfig: defaultConfig };
-    const dataStr = JSON.stringify(backupData, null, 2);
-    const dataBlob = new Blob([dataStr], { type: 'application/json' });
-    const url = URL.createObjectURL(dataBlob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `chai-pos-backup-${new Date().toISOString().split('T')[0]}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast("Data exported successfully!", "success");
-}
-
-function handleImportData(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(event) {
-        try {
-            const backupData = JSON.parse(event.target.result);
-            if (!backupData.menuItems || !backupData.allOrders) { showToast("Invalid backup file format.", "error"); return; }
-            if (confirm("This will replace all current data. Are you sure?")) {
-                menuItems = backupData.menuItems;
-                allOrders = backupData.allOrders;
-                saveMenuToStorage(); saveOrdersToStorage();
-                currentOrder = [];
-                renderMenuItems(); renderManageItems(); renderOrderHistory(); updateDailyTotal();
-                showToast("Data restored successfully!", "success");
-                hideModal('settings-modal');
-            }
-        } catch (error) {
-            showToast("Error reading backup file: " + error.message, "error");
-        }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-}
-
-function handleGenerateReport() {
-    const startDateInput = document.getElementById('report-start-date').value;
-    const endDateInput = document.getElementById('report-end-date').value;
-    if (!startDateInput || !endDateInput) { showToast("Please select both start and end dates.", "error"); return; }
-    const startDate = new Date(startDateInput);
-    const endDate = new Date(endDateInput);
-    if (startDate > endDate) { showToast("Start date cannot be after end date.", "error"); return; }
-    const filteredOrders = allOrders.filter(order => {
-        const orderDate = new Date(order.timestamp);
-        return orderDate >= startDate && orderDate <= new Date(endDate.getTime() + 24*60*60*1000);
-    });
-    if (filteredOrders.length === 0) {
-        showToast("No orders found in this date range.", "info");
-        document.getElementById('report-results').classList.add('hidden');
-        return;
-    }
-    const totalRevenue = filteredOrders.reduce((sum, order) => sum + order.total, 0);
-    const totalOrders = filteredOrders.length;
-    const itemSales = {};
-    filteredOrders.forEach(order => {
-        order.items.forEach(item => {
-            if (!itemSales[item.id]) itemSales[item.id] = { name: item.name, quantity: 0, revenue: 0 };
-            itemSales[item.id].quantity += item.quantity;
-            itemSales[item.id].revenue += item.total;
-        });
-    });
-    const bestSellingItems = Object.values(itemSales).sort((a, b) => b.quantity - a.quantity).slice(0, 10);
-    document.getElementById('report-revenue').textContent = totalRevenue.toFixed(2);
-    document.getElementById('report-orders').textContent = totalOrders;
-    const bestSellingList = document.getElementById('best-selling-list');
-    bestSellingList.innerHTML = '';
-    if (bestSellingItems.length === 0) {
-        bestSellingList.innerHTML = '<p class="text-gray-500 text-sm text-center">No items sold in this period.</p>';
-    } else {
-        bestSellingItems.forEach((item, index) => {
-            const itemElement = document.createElement('div');
-            itemElement.className = 'flex items-center justify-between p-2 bg-gray-50 rounded-lg';
-            itemElement.innerHTML = `<div class="flex-1"><p class="font-medium text-sm">${index + 1}. ${item.name}</p><p class="text-xs text-gray-600">Qty: ${item.quantity} | Revenue: ₹${item.revenue.toFixed(2)}</p></div>`;
-            bestSellingList.appendChild(itemElement);
-        });
-    }
-    document.getElementById('report-results').classList.remove('hidden');
 }
 
 function handlePrintReceipt() {
@@ -465,188 +370,6 @@ function showToast(message, type = 'success') {
         toast.classList.add('translate-y-full');
         setTimeout(() => { toast.remove(); }, 300);
     }, 3000);
-}
-
-// ===== SUPABASE FUNCTIONS =====
-async function checkSupabaseConnection() {
-    const saved = localStorage.getItem('supabaseConfig');
-    if (saved) {
-        const config = JSON.parse(saved);
-        await testSupabaseConnection(config.url, config.key);
-    } else {
-        // Auto-connect with default credentials
-        await testSupabaseConnection(SUPABASE_URL, SUPABASE_KEY);
-    }
-}
-
-function initializeSupabase(url, key) {
-    try {
-        supabaseClient = window.supabase.createClient(url, key);
-        console.log('✓ Supabase client created');
-        localStorage.setItem('supabaseConfig', JSON.stringify({ url, key }));
-    } catch (error) {
-        console.error('Supabase init error:', error);
-        isSupabaseConnected = false;
-        updateSupabaseStatus(false);
-    }
-}
-
-async function testSupabaseConnection(url, key) {
-    try {
-        initializeSupabase(url, key);
-        // Test connection by trying to query the table
-        const { data, error } = await supabaseClient
-            .from('pos_data')
-            .select('COUNT()', { count: 'exact' })
-            .limit(1);
-        
-        if (error) {
-            console.error('Connection test failed:', error.message);
-            isSupabaseConnected = false;
-            updateSupabaseStatus(false);
-        } else {
-            console.log('✓ Supabase connected and verified');
-            isSupabaseConnected = true;
-            updateSupabaseStatus(true);
-        }
-    } catch (error) {
-        console.error('Supabase connection test error:', error);
-        isSupabaseConnected = false;
-        updateSupabaseStatus(false);
-    }
-}
-
-function updateSupabaseStatus(connected) {
-    const status = document.getElementById('supabase-status');
-    const syncToBtn = document.getElementById('sync-to-cloud-btn');
-    const syncFromBtn = document.getElementById('sync-from-cloud-btn');
-    
-    if (connected) {
-        status.textContent = "Status: ✓ Connected";
-        status.style.color = 'green';
-        syncToBtn.style.display = 'block';
-        syncFromBtn.style.display = 'block';
-    } else {
-        status.textContent = "Status: ✗ Not Connected";
-        status.style.color = 'red';
-        syncToBtn.style.display = 'none';
-        syncFromBtn.style.display = 'none';
-    }
-}
-
-async function handleSupabaseSetup() {
-    const url = document.getElementById('supabase-url-input').value.trim() || SUPABASE_URL;
-    const key = document.getElementById('supabase-key-input').value.trim() || SUPABASE_KEY;
-    
-    if (!url || !key) {
-        showToast("Please enter both URL and Key", "error");
-        return;
-    }
-    
-    if (!url.includes('supabase.co')) {
-        showToast("Invalid Supabase URL", "error");
-        return;
-    }
-    
-    showLoading();
-    try {
-        await testSupabaseConnection(url, key);
-        
-        if (isSupabaseConnected) {
-            hideLoading();
-            hideModal('supabase-modal');
-            showToast("✓ Supabase connected successfully!", "success");
-        } else {
-            hideLoading();
-            showToast("Connection test failed - check URL and Key", "error");
-        }
-    } catch (error) {
-        hideLoading();
-        console.error('Connection error:', error);
-        showToast("Connection failed: " + error.message, "error");
-        isSupabaseConnected = false;
-        updateSupabaseStatus(false);
-    }
-}
-
-async function handleSyncToCloud() {
-    if (!isSupabaseConnected) {
-        showToast("Supabase not connected", "error");
-        return;
-    }
-    
-    showLoading();
-    try {
-        const storeData = {
-            menuItems: JSON.stringify(menuItems),
-            allOrders: JSON.stringify(allOrders),
-            lastSyncTime: new Date().toISOString(),
-            storeName: defaultConfig.store_name
-        };
-        
-        const { data, error } = await supabaseClient
-            .from('pos_data')
-            .upsert([storeData], { onConflict: 'storeName' });
-        
-        if (error) {
-            if (error.message.includes('relation') || error.message.includes('does not exist')) {
-                throw new Error('Table not created yet. Please check Supabase setup instructions.');
-            }
-            throw error;
-        }
-        hideLoading();
-        showToast("✓ Data synced to cloud!", "success");
-        console.log('✓ Cloud sync completed:', new Date().toLocaleTimeString());
-    } catch (error) {
-        hideLoading();
-        console.error('Sync error:', error);
-        showToast("Sync failed: " + error.message, "error");
-    }
-}
-
-async function handleSyncFromCloud() {
-    if (!isSupabaseConnected) {
-        showToast("Supabase not connected", "error");
-        return;
-    }
-    
-    showLoading();
-    try {
-        const { data, error } = await supabaseClient
-            .from('pos_data')
-            .select('*')
-            .eq('storeName', defaultConfig.store_name)
-            .single();
-        
-        if (error) {
-            if (error.message.includes('no rows')) {
-                hideLoading();
-                showToast("No data found in cloud yet", "info");
-                return;
-            }
-            throw error;
-        }
-        
-        if (data) {
-            menuItems = JSON.parse(data.menuItems);
-            allOrders = JSON.parse(data.allOrders);
-            saveMenuToStorage();
-            saveOrdersToStorage();
-            currentOrder = [];
-            renderMenuItems();
-            renderManageItems();
-            renderOrderHistory();
-            updateDailyTotal();
-        }
-        
-        hideLoading();
-        showToast("✓ Data synced from cloud!", "success");
-        console.log('✓ Data restored from cloud:', new Date().toLocaleTimeString());
-    } catch (error) {
-        hideLoading();
-        console.error('Sync error:', error);
-        showToast("Sync failed: " + error.message, "error");
-    }
 }
 
 // ==================== SERVICE WORKER REGISTRATION ====================

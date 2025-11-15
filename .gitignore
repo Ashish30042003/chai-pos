@@ -1,0 +1,8 @@
+# Dependencies
+/node_modules
+
+# Supabase local development files
+/supabase/.temp
+
+# Environment variables
+.env

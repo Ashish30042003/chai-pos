@@ -306,12 +306,10 @@
     <script src="admin-dashboard.js"></script>
     <script>
         async function handleLogout() {
-            if (window.EnterpriseSystem && window.EnterpriseSystem.authManager) {
-                await window.EnterpriseSystem.authManager.signOut();
-            }
-            // Clear any guest session data and redirect to the main page
-            localStorage.removeItem('isGuestMode');
-            window.location.href = '/'; // Redirect to the new index.html
+            // This function is also defined in admin-dashboard.js, but we ensure it's here.
+            const { error } = await supabase.auth.signOut();
+            localStorage.clear();
+            window.location.href = '/';
         }
     </script>
 </body>

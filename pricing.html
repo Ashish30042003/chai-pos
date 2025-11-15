@@ -504,13 +504,13 @@
         }
 
         async function handleLogout() {
-            // Use the secure authManager to sign out
-            if (window.EnterpriseSystem && window.EnterpriseSystem.authManager) {
-                await window.EnterpriseSystem.authManager.signOut();
+            const { error } = await supabase.auth.signOut();
+            if (error) {
+                alert('Logout failed: ' + error.message);
+            } else {
+                localStorage.clear(); // Clear all local data on logout
+                window.location.href = '/'; // Redirect to the main index.html
             }
-            // Clear any guest session data and redirect to the main page
-            localStorage.removeItem('isGuestMode');
-            window.location.href = '/'; // Redirect to the new index.html
         }
     </script>
 </body>
