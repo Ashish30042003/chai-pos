@@ -7,7 +7,6 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="login.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="enterprise-system.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lucide/dist/umd/lucide.min.js"></script>
 </head>
 <body>
@@ -27,11 +26,11 @@
             <div id="login-section">
                 <div class="input-group">
                     <i data-lucide="mail" class="icon"></i>
-                    <input type="text" id="email-input" placeholder="your-store@example.com or Store Name">
+                    <input type="email" id="email-input" placeholder="your-email@example.com" autocomplete="email">
                 </div>
                 <div class="input-group">
                     <i data-lucide="lock" class="icon"></i>
-                    <input type="password" id="password-input" placeholder="Enter your password">
+                    <input type="password" id="password-input" placeholder="Enter your password" autocomplete="current-password">
                 </div>
                 <button id="login-btn" class="primary-btn">Login</button>
                 <div id="login-error" class="error-message"></div>
@@ -45,19 +44,19 @@
             <div id="signup-section" style="display: none;">
                 <div class="input-group">
                     <i data-lucide="store" class="icon"></i>
-                    <input type="text" id="store-name-input" placeholder="Your Tea Shop Name">
+                    <input type="text" id="store-name-input" placeholder="Your Tea Shop Name" autocomplete="organization">
                 </div>
                 <div class="input-group">
                     <i data-lucide="mail" class="icon"></i>
-                    <input type="email" id="signup-email-input" placeholder="your-email@example.com">
+                    <input type="email" id="signup-email-input" placeholder="your-email@example.com" autocomplete="email">
                 </div>
                 <div class="input-group">
                     <i data-lucide="lock" class="icon"></i>
-                    <input type="password" id="signup-password-input" placeholder="Create a strong password">
+                    <input type="password" id="signup-password-input" placeholder="Create a strong password" autocomplete="new-password">
                 </div>
                 <div class="input-group">
                     <i data-lucide="lock" class="icon"></i>
-                    <input type="password" id="confirm-password-input" placeholder="Confirm your password">
+                    <input type="password" id="confirm-password-input" placeholder="Confirm your password" autocomplete="new-password">
                 </div>
                 <button id="signup-btn" class="primary-btn">Create Account</button>
                 <div id="signup-error" class="error-message"></div>
@@ -66,18 +65,18 @@
         </div>
     </div>
 
-    <script defer>
+    <script>
+        // Supabase Configuration
+        const SUPABASE_URL = 'https://stxehkasvwxkbpoiifir.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0eGVoa2Fzdnd4a2Jwb2lpZmlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5MjIxMDgsImV4cCI6MjA3ODQ5ODEwOH0.Fl6kEg99OuveCLrGp2DdECgxrVEooovn6QgKqRZokZY';
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
         document.addEventListener('DOMContentLoaded', function() {
             lucide.createIcons();
 
-            // ==================== UI HANDLERS ====================
-
-            // Use the secure authManager from enterprise-system.js
-            const auth = window.EnterpriseSystem.authManager;
-
-            // Check if user is already logged in and redirect
+            // Check if user is already logged in
             (async () => {
-                const user = await auth.getCurrentUser();
+                const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
                     window.location.href = './pos.html';
                 }
@@ -108,22 +107,35 @@
                 const email = document.getElementById('email-input').value.trim();
                 const password = document.getElementById('password-input').value;
 
-                document.getElementById('login-error').style.display = 'none';
-                document.getElementById('login-success').style.display = 'none';
+                hideMessages();
 
                 if (!email || !password) {
                     showError('login-error', 'Please fill all fields');
                     return;
                 }
 
-                const result = await auth.signIn(email, password);
-                if (result.success) {
-                    showSuccess('login-success', result.message);
+                try {
+                    const loginBtn = document.getElementById('login-btn');
+                    loginBtn.disabled = true;
+                    loginBtn.textContent = 'Logging in...';
+
+                    const { data, error } = await supabase.auth.signInWithPassword({
+                        email: email,
+                        password: password
+                    });
+
+                    if (error) throw error;
+
+                    showSuccess('login-success', 'Login successful! Redirecting...');
                     setTimeout(() => {
                         window.location.href = './pos.html';
-                    }, 1500);
-                } else {
-                    showError('login-error', result.error);
+                    }, 1000);
+                } catch (error) {
+                    console.error('Login error:', error);
+                    showError('login-error', error.message || 'Login failed. Please check your credentials.');
+                    const loginBtn = document.getElementById('login-btn');
+                    loginBtn.disabled = false;
+                    loginBtn.textContent = 'Login';
                 }
             });
 
@@ -134,8 +146,7 @@
                 const password = document.getElementById('signup-password-input').value;
                 const confirmPassword = document.getElementById('confirm-password-input').value;
 
-                document.getElementById('signup-error').style.display = 'none';
-                document.getElementById('signup-success').style.display = 'none';
+                hideMessages();
 
                 if (!storeName || !email || !password || !confirmPassword) {
                     showError('signup-error', 'Please fill all fields');
@@ -145,12 +156,30 @@
                     showError('signup-error', 'Passwords do not match');
                     return;
                 }
+                if (password.length < 6) {
+                    showError('signup-error', 'Password must be at least 6 characters');
+                    return;
+                }
 
-                const result = await auth.signUp(email, password, { store_name: storeName });
-                if (result.success) {
-                    showSuccess('signup-success', 'Account created! Please check your email to verify and then log in.');
+                try {
+                    const signupBtn = document.getElementById('signup-btn');
+                    signupBtn.disabled = true;
+                    signupBtn.textContent = 'Creating account...';
+
+                    const { data, error } = await supabase.auth.signUp({
+                        email: email,
+                        password: password,
+                        options: {
+                            data: {
+                                store_name: storeName
+                            }
+                        }
+                    });
+
+                    if (error) throw error;
+
+                    showSuccess('signup-success', 'Account created! Please check your email to verify, then log in.');
                     setTimeout(() => {
-                        // Switch to login tab and pre-fill email
                         loginSection.style.display = 'block';
                         signupSection.style.display = 'none';
                         loginTabBtn.classList.add('active');
@@ -158,8 +187,12 @@
                         document.getElementById('email-input').value = email;
                         document.getElementById('password-input').value = '';
                     }, 3000);
-                } else {
-                    showError('signup-error', result.error);
+                } catch (error) {
+                    console.error('Signup error:', error);
+                    showError('signup-error', error.message || 'Signup failed. Please try again.');
+                    const signupBtn = document.getElementById('signup-btn');
+                    signupBtn.disabled = false;
+                    signupBtn.textContent = 'Create Account';
                 }
             });
 
@@ -169,9 +202,24 @@
                 window.location.href = './pos.html';
             });
 
+            // Enter key handling
+            document.getElementById('password-input').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') document.getElementById('login-btn').click();
+            });
+            document.getElementById('confirm-password-input').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') document.getElementById('signup-btn').click();
+            });
+
+            function hideMessages() {
+                document.getElementById('login-error').style.display = 'none';
+                document.getElementById('login-success').style.display = 'none';
+                document.getElementById('signup-error').style.display = 'none';
+                document.getElementById('signup-success').style.display = 'none';
+            }
+
             function showError(elementId, message) {
                 const el = document.getElementById(elementId);
-                el.textContent = '❌ ' + (message || 'An unknown error occurred.');
+                el.textContent = '❌ ' + message;
                 el.style.display = 'block';
             }
 

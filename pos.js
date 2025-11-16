@@ -1,5 +1,4 @@
 // Supabase Configuration
-// These credentials are public and safe to use in client-side code.
 const SUPABASE_URL = 'https://stxehkasvwxkbpoiifir.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0eGVoa2Fzdnd4a2Jwb2lpZmlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5MjIxMDgsImV4cCI6MjA3ODQ5ODEwOH0.Fl6kEg99OuveCLrGp2DdECgxrVEooovn6QgKqRZokZY';
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -22,6 +21,7 @@ const defaultMenuItems = [
 ];
 
 let menuItems = [], currentOrder = [], allOrders = [], customers = [], lastReceiptData = null, currentCustomer = null, currentDiscountPercentage = 0;
+let currentUser = null, isGuestMode = false;
 
 document.addEventListener('DOMContentLoaded', initializeApp);
 
@@ -31,7 +31,7 @@ async function initializeApp() {
     isGuestMode = localStorage.getItem('isGuestMode') === 'true';
 
     if (!currentUser && !isGuestMode) {
-        // If no user and not in guest mode, redirect to login
+        window.location.href = '/';
         return;
     }
 
@@ -50,6 +50,33 @@ async function initializeApp() {
 
     renderAll();
     setupEventListeners();
+    setupSettingsModal(); // NEW: Setup settings content
+}
+
+// NEW: Setup settings modal content
+function setupSettingsModal() {
+    const settingsContent = document.querySelector('#settings-modal .flex-1');
+    if (!settingsContent) return;
+    
+    settingsContent.innerHTML = `
+        <div class="space-y-6">
+            <div>
+                <h3 class="text-lg font-semibold text-amber-800 mb-4">Add New Item</h3>
+                <div class="grid grid-cols-2 gap-3">
+                    <input type="text" id="new-item-name" placeholder="Item Name" class="col-span-2 p-2 border rounded">
+                    <input type="number" id="new-item-price" placeholder="Price" class="p-2 border rounded">
+                    <input type="text" id="new-item-icon" placeholder="Emoji Icon" class="p-2 border rounded">
+                    <input type="number" id="new-item-stock" placeholder="Stock" class="col-span-2 p-2 border rounded">
+                    <button id="add-item-btn" class="col-span-2 bg-green-600 text-white p-2 rounded hover:bg-green-700">Add Item</button>
+                </div>
+            </div>
+            
+            <div>
+                <h3 class="text-lg font-semibold text-amber-800 mb-4">Manage Items</h3>
+                <div id="manage-items-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
+            </div>
+        </div>
+    `;
 }
 
 function renderAll() {
@@ -68,12 +95,14 @@ function loadLocalData() {
 
     const storedOrders = localStorage.getItem('posAllOrders');
     if (storedOrders) allOrders = JSON.parse(storedOrders);
+    
+    const storedCustomers = localStorage.getItem('posCustomers');
+    if (storedCustomers) customers = JSON.parse(storedCustomers);
 }
 
 async function loadCloudData() {
     try {
         showLoading();
-        // Fetch menu, orders, and customers from the cloud simultaneously
         const [menuResponse, ordersResponse, customersResponse] = await Promise.all([
             supabase.from('menu_items').select('*').eq('user_id', currentUser.id),
             supabase.from('orders').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false }).limit(100),
@@ -83,9 +112,8 @@ async function loadCloudData() {
         if (menuResponse.error) throw menuResponse.error;
         if (ordersResponse.error) throw ordersResponse.error;
 
-        // If the user has no menu items in the cloud, populate with defaults and save them.
         if (menuResponse.data.length === 0) {
-            console.log('No cloud menu found. Populating with default items.');
+            console.log('No cloud menu found. Populating with defaults.');
             const itemsToInsert = defaultMenuItems.map(item => ({ ...item, user_id: currentUser.id }));
             const { data: newItems, error: insertError } = await supabase.from('menu_items').insert(itemsToInsert).select();
             if (insertError) throw insertError;
@@ -97,14 +125,13 @@ async function loadCloudData() {
         allOrders = ordersResponse.data || [];
         customers = customersResponse.data || [];
 
-        // Save the fetched cloud data to local storage for offline access
         saveMenuToStorage();
         saveOrdersToStorage();
         saveCustomersToStorage();
     } catch (error) {
         showToast('Could not load cloud data. Using local version.', 'error');
         console.error('Error loading cloud data:', error);
-        loadLocalData(); // Fallback to local data if cloud fetch fails
+        loadLocalData();
     } finally {
         hideLoading();
     }
@@ -137,14 +164,18 @@ function renderCurrentOrder() {
 
     if (currentOrder.length === 0) {
         const placeholder = '<div class="text-gray-500 text-center py-8 text-sm lg:text-base">अजून कोणतेही आयटम जोडलेले नाहीत</div>';
-        orderContainer.innerHTML = placeholder; mobileOrderContainer.innerHTML = placeholder;
-        updateOrderTotal(); return;
+        orderContainer.innerHTML = placeholder; 
+        mobileOrderContainer.innerHTML = placeholder;
+        updateOrderTotal(); 
+        return;
     }
 
-    orderContainer.innerHTML = ''; mobileOrderContainer.innerHTML = '';
+    orderContainer.innerHTML = ''; 
+    mobileOrderContainer.innerHTML = '';
     currentOrder.forEach((item, index) => {
         const itemHTML = `<div class="flex items-center justify-between bg-gray-50 p-2 lg:p-3 rounded-lg"><div class="flex-1 min-w-0"><div class="font-semibold text-gray-800 text-sm lg:text-base truncate">${item.name}</div><div class="text-xs lg:text-sm text-gray-600">प्रत्येकी ₹${item.price}</div></div><div class="flex items-center space-x-1 lg:space-x-2 ml-2"><button class="quantity-btn w-8 h-8 lg:w-10 lg:h-10 bg-red-500 hover:bg-red-600 active:bg-red-700 text-white rounded-full flex items-center justify-center text-sm lg:text-base font-bold transition-colors touch-manipulation" data-index="${index}" data-change="-1">-</button><span class="w-6 lg:w-8 text-center font-semibold text-sm lg:text-base">${item.quantity}</span><button class="quantity-btn w-8 h-8 lg:w-10 lg:h-10 bg-green-500 hover:bg-green-600 active:bg-green-700 text-white rounded-full flex items-center justify-center text-sm lg:text-base font-bold transition-colors touch-manipulation" data-index="${index}" data-change="1">+</button><div class="ml-2 lg:ml-3 font-bold text-amber-600 min-w-12 lg:min-w-16 text-right text-sm lg:text-base">₹${item.total.toFixed(2)}</div></div></div>`;
-        orderContainer.innerHTML += itemHTML; mobileOrderContainer.innerHTML += itemHTML;
+        orderContainer.innerHTML += itemHTML; 
+        mobileOrderContainer.innerHTML += itemHTML;
     });
 
     document.querySelectorAll('.quantity-btn').forEach(btn => {
@@ -164,25 +195,58 @@ function updateOrderTotal() {
 
     document.getElementById('subtotal').textContent = subtotal.toFixed(2);
     document.getElementById('total').textContent = total.toFixed(2);
-
     document.getElementById('mobile-subtotal').textContent = subtotal.toFixed(2);
     document.getElementById('mobile-total').textContent = total.toFixed(2);
     document.getElementById('floating-cart-total').textContent = total.toFixed(2);
+}
 
-    // Update discount display
-    const discountRow = document.getElementById('discount-display-row');
-    const mobileDiscountRow = document.getElementById('mobile-discount-display-row');
-    if (currentDiscountPercentage > 0) {
-        document.getElementById('discount-percentage-view').textContent = currentDiscountPercentage;
-        document.getElementById('discount-amount').textContent = discountAmount.toFixed(2);
-        document.getElementById('mobile-discount-percentage-view').textContent = currentDiscountPercentage;
-        document.getElementById('mobile-discount-amount').textContent = discountAmount.toFixed(2);
-        discountRow.classList.remove('hidden');
-        mobileDiscountRow.classList.remove('hidden');
-    } else {
-        discountRow.classList.add('hidden');
-        mobileDiscountRow.classList.add('hidden');
-    }
+// NEW: Missing renderReceipt function
+function renderReceipt(orderData) {
+    const printArea = document.getElementById('print-area');
+    if (!printArea) return;
+    
+    const orderDate = new Date(orderData.timestamp);
+    const dateStr = orderDate.toLocaleDateString('en-IN');
+    const timeStr = orderDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    
+    const itemsHTML = orderData.items.map(item => `
+        <div class="flex justify-between py-1 border-b border-dashed">
+            <span>${item.name} x${item.quantity}</span>
+            <span>₹${item.total.toFixed(2)}</span>
+        </div>
+    `).join('');
+    
+    const discountHTML = orderData.discountPercentage > 0 ? `
+        <div class="flex justify-between py-1">
+            <span>Discount (${orderData.discountPercentage}%)</span>
+            <span>-₹${orderData.discountAmount.toFixed(2)}</span>
+        </div>
+    ` : '';
+    
+    printArea.innerHTML = `
+        <div class="text-center mb-4">
+            <div class="text-xl font-bold">${defaultConfig.store_name}</div>
+            <div class="text-xs mt-2">${dateStr} | ${timeStr}</div>
+            <div class="text-xs">Order #${orderData.id.slice(-6)}</div>
+        </div>
+        <div class="border-t border-b border-dashed py-3 mb-3">
+            ${itemsHTML}
+        </div>
+        <div class="space-y-1 mb-3">
+            <div class="flex justify-between font-semibold">
+                <span>Subtotal:</span>
+                <span>₹${orderData.subtotal.toFixed(2)}</span>
+            </div>
+            ${discountHTML}
+            <div class="flex justify-between text-lg font-bold border-t pt-2">
+                <span>TOTAL:</span>
+                <span>₹${orderData.total.toFixed(2)}</span>
+            </div>
+        </div>
+        <div class="text-center text-xs mt-4 border-t pt-3">
+            ${defaultConfig.footer_text}
+        </div>
+    `;
 }
 
 function updateDailyTotal() {
@@ -201,12 +265,27 @@ function updateCurrentDate() {
 
 function renderManageItems() {
     const container = document.getElementById('manage-items-list');
+    if (!container) return;
     container.innerHTML = '';
-    if (menuItems.length === 0) { container.innerHTML = '<p class="text-gray-500 text-sm">No items found.</p>'; return; }
+    if (menuItems.length === 0) { 
+        container.innerHTML = '<p class="text-gray-500 text-sm">No items found.</p>'; 
+        return; 
+    }
     menuItems.forEach(item => {
         const itemElement = document.createElement('div');
         itemElement.className = 'flex items-center justify-between p-3 bg-gray-50 rounded-lg';
-        itemElement.innerHTML = `<div class="flex-1 min-w-0"><p class="font-medium text-sm truncate">${item.name} (${item.icon})</p><p class="text-xs text-gray-600">Price: ₹${item.price} | Stock: ${item.stock}</p></div><div class="ml-2"><button class="edit-item-btn text-blue-600 hover:text-blue-800 p-1" data-id="${item.id}" title="Edit Item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button></div>`;
+        itemElement.innerHTML = `
+            <div class="flex-1 min-w-0">
+                <p class="font-medium text-sm truncate">${item.name} (${item.icon})</p>
+                <p class="text-xs text-gray-600">Price: ₹${item.price} | Stock: ${item.stock}</p>
+            </div>
+            <div class="ml-2">
+                <button class="edit-item-btn text-blue-600 hover:text-blue-800 p-1" data-id="${item.id}" title="Edit Item">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>
+                    </svg>
+                </button>
+            </div>`;
         container.appendChild(itemElement);
     });
 }
@@ -222,7 +301,7 @@ function renderOrderHistory() {
     });
 
     if (filteredOrders.length === 0) {
-        container.innerHTML = '<p class="text-gray-500 text-sm">No orders found for this date.</p>';
+        container.innerHTML = '<p class="text-gray-500 text-sm">No orders for this date.</p>';
         return;
     }
 
@@ -246,7 +325,7 @@ function renderCustomerList() {
     if (!container) return;
     container.innerHTML = '';
     if (customers.length === 0) {
-        container.innerHTML = '<p class="text-gray-500 text-sm">No customers added yet.</p>';
+        container.innerHTML = '<p class="text-gray-500 text-sm">No customers yet.</p>';
         return;
     }
     customers.forEach(customer => {
@@ -255,7 +334,7 @@ function renderCustomerList() {
         customerEl.innerHTML = `
             <div>
                 <p class="font-semibold">${customer.name}</p>
-                <p class="text-sm text-gray-600">${customer.phone || 'No phone number'}</p>
+                <p class="text-sm text-gray-600">${customer.phone || 'No phone'}</p>
             </div>
             <button class="select-customer-btn bg-blue-500 text-white px-3 py-1 rounded-md text-sm hover:bg-blue-600" data-customer-id="${customer.id}">Select</button>
         `;
@@ -270,15 +349,15 @@ function setupEventListeners() {
     document.getElementById('close-mobile-order-btn').addEventListener('click', () => hideModal('mobile-order-modal'));
     document.getElementById('mobile-clear-order').addEventListener('click', clearOrder);
     document.getElementById('mobile-complete-order').addEventListener('click', handleCompleteOrder);
-    document.getElementById('apply-discount-btn').addEventListener('click', handleApplyDiscount);
-    document.getElementById('mobile-apply-discount-btn').addEventListener('click', handleApplyDiscount);
     document.getElementById('open-settings-btn').addEventListener('click', () => showModal('settings-modal'));
     document.getElementById('close-settings-btn').addEventListener('click', () => hideModal('settings-modal'));
-    document.getElementById('add-item-btn').addEventListener('click', handleAddNewItem);
-    document.getElementById('manage-items-list').addEventListener('click', handleManageItemsClick);
-    document.getElementById('close-edit-item-btn').addEventListener('click', () => hideModal('edit-item-modal'));
-    document.getElementById('update-item-btn').addEventListener('click', handleUpdateItem);
-    document.getElementById('delete-item-btn').addEventListener('click', handleRemoveItem);
+    
+    // Settings modal event delegation
+    document.getElementById('settings-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'add-item-btn') handleAddNewItem();
+        if (e.target.closest('.edit-item-btn')) handleManageItemsClick(e);
+    });
+    
     document.getElementById('open-history-btn').addEventListener('click', () => showModal('history-modal'));
     document.getElementById('close-history-btn').addEventListener('click', () => hideModal('history-modal'));
     document.getElementById('history-date-picker').addEventListener('change', renderOrderHistory);
@@ -292,8 +371,11 @@ function setupEventListeners() {
     document.getElementById('remove-customer-btn').addEventListener('click', handleRemoveCustomer);
     document.getElementById('close-receipt-btn').addEventListener('click', () => hideModal('receipt-modal'));
     document.getElementById('print-receipt-btn').addEventListener('click', handlePrintReceipt);
-    ['settings-modal', 'history-modal', 'reports-modal', 'customers-modal', 'receipt-modal', 'mobile-order-modal', 'edit-item-modal'].forEach(id => {
-        document.getElementById(id).addEventListener('click', (e) => { if (e.target.id === id) hideModal(id); });
+    
+    ['settings-modal', 'history-modal', 'reports-modal', 'customers-modal', 'receipt-modal', 'mobile-order-modal'].forEach(id => {
+        document.getElementById(id).addEventListener('click', (e) => { 
+            if (e.target.id === id) hideModal(id); 
+        });
     });
     
     setInterval(updateCurrentDate, 60000);
@@ -331,27 +413,11 @@ function clearOrder() {
     renderCurrentOrder();
 }
 
-function handleApplyDiscount() {
-    const currentSubtotal = currentOrder.reduce((sum, item) => sum + item.total, 0);
-    if (currentSubtotal === 0) {
-        showToast("Cannot apply discount to an empty order.", "error");
-        return;
-    }
-
-    const discount = prompt("Enter discount percentage (e.g., 10 for 10%) or 0 to remove discount:", currentDiscountPercentage || '0');
-    const discountValue = parseFloat(discount);
-
-    if (discount !== null && !isNaN(discountValue) && discountValue >= 0 && discountValue <= 100) {
-        currentDiscountPercentage = discountValue;
-        updateOrderTotal();
-        showToast(discountValue > 0 ? `Applied ${discountValue}% discount.` : "Discount removed.", "success");
-    } else if (discount !== null) {
-        showToast("Invalid discount percentage. Please enter a number between 0 and 100.", "error");
-    }
-}
-
 async function handleCompleteOrder() {
-    if (currentOrder.length === 0) { showToast("Order is empty!", "error"); return; }
+    if (currentOrder.length === 0) { 
+        showToast("Order is empty!", "error"); 
+        return; 
+    }
     showLoading();
 
     const subtotal = currentOrder.reduce((sum, item) => sum + item.total, 0);
@@ -373,18 +439,16 @@ async function handleCompleteOrder() {
     let stockUpdated = updateStock();
     if (!stockUpdated) {
         hideLoading();
-        showToast("Stock error. Please check cart.", "error");
+        showToast("Stock error. Check cart.", "error");
         renderMenuItems();
         renderCurrentOrder();
         return;
     }
 
-    // Save to local storage first (for offline reliability)
     allOrders.push(orderData);
     saveOrdersToStorage();
     saveMenuToStorage();
 
-    // If online, save to Supabase
     if (currentUser && !isGuestMode) {
         const { error } = await supabase.from('orders').insert({
             user_id: orderData.user_id,
@@ -392,25 +456,32 @@ async function handleCompleteOrder() {
             subtotal: orderData.subtotal,
             discount_percentage: orderData.discountPercentage,
             discount_amount: orderData.discountAmount,
-            items: orderData.items, // <-- CRITICAL FIX: Save order items to the database
+            items: orderData.items,
             total: orderData.total,
             created_at: orderData.timestamp
         });
         if (error) {
-            showToast('Could not save order to cloud.', 'error');
-            console.error('Supabase order insert error:', error);
+            showToast('Could not save to cloud.', 'error');
+            console.error('Supabase order insert:', error);
         }
     }
+    
     lastReceiptData = orderData;
     currentOrder = [];
     currentDiscountPercentage = 0;
-
-    handleRemoveCustomer(); // Clear customer from order
+    handleRemoveCustomer();
 
     setTimeout(() => {
-        hideLoading(); renderCurrentOrder(); updateDailyTotal(); renderOrderHistory(); renderMenuItems(); renderManageItems();
-        hideModal('mobile-order-modal'); showSuccess();
-        renderReceipt(orderData); showModal('receipt-modal');
+        hideLoading(); 
+        renderCurrentOrder(); 
+        updateDailyTotal(); 
+        renderOrderHistory(); 
+        renderMenuItems(); 
+        renderManageItems();
+        hideModal('mobile-order-modal'); 
+        showSuccess();
+        renderReceipt(orderData); 
+        showModal('receipt-modal');
     }, 500);
 }
 
@@ -432,31 +503,37 @@ async function handleAddNewItem() {
     const price = parseFloat(document.getElementById('new-item-price').value);
     const icon = document.getElementById('new-item-icon').value;
     const stock = parseInt(document.getElementById('new-item-stock').value);
+    
     if (!name || isNaN(price) || !icon || isNaN(stock)) {
-        showToast("Please fill all fields correctly.", "error");
+        showToast("Fill all fields correctly.", "error");
         return;
     }
-    if (price <= 0 || stock < 0) { showToast("Price and stock must be positive numbers.", "error"); return; }
+    if (price <= 0 || stock < 0) { 
+        showToast("Price and stock must be positive.", "error"); 
+        return; 
+    }
 
-    const newItemData = { name, price, icon, stock, user_id: currentUser.id };
+    const newItemData = { name, price, icon, stock, user_id: currentUser ? currentUser.id : 'guest' };
 
     if (currentUser && !isGuestMode) {
         const { data, error } = await supabase.from('menu_items').insert(newItemData).select().single();
         if (error) {
-            showToast('Failed to add item to cloud.', 'error');
+            showToast('Failed to add item.', 'error');
             return;
         }
         menuItems.push(data);
     } else {
         menuItems.push({ ...newItemData, id: `local-${Date.now()}` });
     }
+    
     saveMenuToStorage();
-    renderMenuItems(); renderManageItems();
+    renderMenuItems(); 
+    renderManageItems();
     document.getElementById('new-item-name').value = '';
     document.getElementById('new-item-price').value = '';
     document.getElementById('new-item-icon').value = '';
     document.getElementById('new-item-stock').value = '';
-    showToast("New item added successfully!", "success");
+    showToast("New item added!", "success");
 }
 
 async function handleManageItemsClick(e) {
@@ -465,77 +542,24 @@ async function handleManageItemsClick(e) {
         const id = editBtn.dataset.id;
         const item = menuItems.find(i => i.id == id);
         if (item) {
-            document.getElementById('edit-item-id').value = item.id;
-            document.getElementById('edit-item-name').value = item.name;
-            document.getElementById('edit-item-price').value = item.price;
-            document.getElementById('edit-item-icon').value = item.icon;
-            document.getElementById('edit-item-stock').value = item.stock;
-            showModal('edit-item-modal');
-        }
-    }
-}
-
-async function handleUpdateItem() {
-    const id = document.getElementById('edit-item-id').value;
-    const name = document.getElementById('edit-item-name').value;
-    const price = parseFloat(document.getElementById('edit-item-price').value);
-    const icon = document.getElementById('edit-item-icon').value;
-    const stock = parseInt(document.getElementById('edit-item-stock').value);
-
-    if (!name || isNaN(price) || !icon || isNaN(stock)) {
-        showToast("Please fill all fields correctly.", "error");
-        return;
-    }
-    if (price <= 0 || stock < 0) {
-        showToast("Price and stock must be positive numbers.", "error");
-        return;
-    }
-
-    const updatedItemData = { name, price, icon, stock };
-
-    if (currentUser && !isGuestMode) {
-        const { data, error } = await supabase.from('menu_items').update(updatedItemData).eq('id', id).select().single();
-        if (error) {
-            showToast('Failed to update item in cloud.', 'error');
-            console.error('Item update error:', error);
-            return;
-        }
-        const index = menuItems.findIndex(item => item.id == id);
-        if (index !== -1) {
-            menuItems[index] = data;
-        }
-    } else {
-        const index = menuItems.findIndex(item => item.id === id);
-        if (index !== -1) {
-            menuItems[index] = { ...menuItems[index], ...updatedItemData };
-        }
-    }
-
-    saveMenuToStorage();
-    renderMenuItems();
-    renderManageItems();
-    hideModal('edit-item-modal');
-    showToast("Item updated successfully!", "success");
-}
-
-async function handleRemoveItem() {
-    const id = document.getElementById('edit-item-id').value;
-    if (!id) return;
-
-    if (confirm('Are you sure you want to delete this item? This cannot be undone.')) {
-        if (currentUser && !isGuestMode) {
-            const { error } = await supabase.from('menu_items').delete().eq('id', id);
-            if (error) {
-                showToast('Failed to remove item from cloud.', 'error');
-                return;
+            const name = prompt("Edit name:", item.name);
+            const price = prompt("Edit price:", item.price);
+            const stock = prompt("Edit stock:", item.stock);
+            
+            if (name && price && stock) {
+                item.name = name;
+                item.price = parseFloat(price);
+                item.stock = parseInt(stock);
+                
+                if (currentUser && !isGuestMode) {
+                    await supabase.from('menu_items').update({ name, price: item.price, stock: item.stock }).eq('id', id);
+                }
+                saveMenuToStorage();
+                renderMenuItems();
+                renderManageItems();
+                showToast("Item updated!", "success");
             }
         }
-        menuItems = menuItems.filter(item => item.id !== id);
-        saveMenuToStorage();
-        renderMenuItems();
-        renderManageItems();
-        hideModal('edit-item-modal');
-        showToast("Item removed.", "success");
     }
 }
 
@@ -544,11 +568,11 @@ async function handleAddCustomer() {
     const phone = document.getElementById('new-customer-phone').value.trim();
 
     if (!name) {
-        showToast('Customer name is required.', 'error');
+        showToast('Name required.', 'error');
         return;
     }
 
-    const newCustomerData = { name, phone, user_id: currentUser.id };
+    const newCustomerData = { name, phone, user_id: currentUser ? currentUser.id : 'guest' };
 
     if (currentUser && !isGuestMode) {
         const { data, error } = await supabase.from('customers').insert(newCustomerData).select().single();
@@ -565,7 +589,7 @@ async function handleAddCustomer() {
     renderCustomerList();
     document.getElementById('new-customer-name').value = '';
     document.getElementById('new-customer-phone').value = '';
-    showToast('Customer added successfully!', 'success');
+    showToast('Customer added!', 'success');
 }
 
 function handleSelectCustomer(e) {
@@ -586,30 +610,36 @@ function handleRemoveCustomer() {
     document.getElementById('customer-name').textContent = '';
 }
 
-function handleRemoveItemFromModal() {
-    // This function is a wrapper to be called from the modal's delete button
-    handleRemoveItem();
-}
-
 function handleGenerateReport() {
     const startDateInput = document.getElementById('report-start-date').value;
     const endDateInput = document.getElementById('report-end-date').value;
-    if (!startDateInput || !endDateInput) { showToast("Please select both start and end dates.", "error"); return; }
+    if (!startDateInput || !endDateInput) { 
+        showToast("Select both dates.", "error"); 
+        return; 
+    }
+    
     const startDate = new Date(startDateInput);
     const endDate = new Date(endDateInput);
-    if (startDate > endDate) { showToast("Start date cannot be after end date.", "error"); return; }
+    if (startDate > endDate) { 
+        showToast("Start date cannot be after end date.", "error"); 
+        return; 
+    }
+    
     const filteredOrders = allOrders.filter(order => {
         const orderDate = new Date(order.timestamp);
         return orderDate >= startDate && orderDate <= new Date(endDate.getTime() + 24*60*60*1000);
     });
+    
     if (filteredOrders.length === 0) {
-        showToast("No orders found in this date range.", "info");
+        showToast("No orders in this range.", "info");
         document.getElementById('report-results').classList.add('hidden');
         return;
     }
+    
     const totalRevenue = filteredOrders.reduce((sum, order) => sum + order.total, 0);
     const totalOrders = filteredOrders.length;
     const itemSales = {};
+    
     filteredOrders.forEach(order => {
         order.items.forEach(item => {
             if (!itemSales[item.id]) itemSales[item.id] = { name: item.name, quantity: 0, revenue: 0 };
@@ -617,32 +647,26 @@ function handleGenerateReport() {
             itemSales[item.id].revenue += item.total;
         });
     });
+    
     const bestSellingItems = Object.values(itemSales).sort((a, b) => b.quantity - a.quantity).slice(0, 10);
     document.getElementById('report-revenue').textContent = totalRevenue.toFixed(2);
     document.getElementById('report-orders').textContent = totalOrders;
+    
     const bestSellingList = document.getElementById('best-selling-list');
-    bestSellingList.innerHTML = bestSellingItems.map((item, index) => `<div class="flex items-center justify-between p-2 bg-gray-50 rounded-lg"><div class="flex-1"><p class="font-medium text-sm">${index + 1}. ${item.name}</p><p class="text-xs text-gray-600">Qty: ${item.quantity} | Revenue: ₹${item.revenue.toFixed(2)}</p></div></div>`).join('');
+    bestSellingList.innerHTML = bestSellingItems.map((item, index) => `
+        <div class="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
+            <div class="flex-1">
+                <p class="font-medium text-sm">${index + 1}. ${item.name}</p>
+                <p class="text-xs text-gray-600">Qty: ${item.quantity} | Revenue: ₹${item.revenue.toFixed(2)}</p>
+            </div>
+        </div>
+    `).join('');
+    
     document.getElementById('report-results').classList.remove('hidden');
 }
 
 function handlePrintReceipt() {
-    const printContent = document.getElementById('print-area').innerHTML;
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'absolute';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.display = 'none';
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow.document;
-    doc.open();
-    doc.write(`<html><head><title>Print Receipt</title><style>body{font-family:'Courier New',monospace;font-size:10pt;width:280px;margin:0;padding:10px}.text-center{text-align:center}.text-xs{font-size:0.75rem}.text-sm{font-size:0.875rem}.text-lg{font-size:1.125rem}.text-xl{font-size:1.25rem}.font-bold{font-weight:700}.font-semibold{font-weight:600}.font-medium{font-weight:500}.border-t{border-top:1px solid}.border-b{border-bottom:1px solid}.border-dashed{border-style:dashed}.py-1{padding:0.25rem 0}.py-3{padding:0.75rem 0}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.mb-2{margin-bottom:0.5rem}.mb-4{margin-bottom:1rem}.space-y-1>*+*{margin-top:0.25rem}.flex{display:flex}.justify-between{justify-content:space-between}.w-full{width:100%}.text-right{text-align:right}.pb-1{padding-bottom:0.25rem}#print-area{padding:0!important}</style></head><body>${printContent}</body></html>`);
-    doc.close();
-    setTimeout(() => {
-        try { iframe.contentWindow.print(); }
-        catch (e) { console.error("Print failed:", e); showToast("Printing failed. Check browser console.", "error"); }
-        document.body.removeChild(iframe);
-    }, 250);
+    window.print();
 }
 
 function showModal(modalId) {
@@ -707,85 +731,13 @@ function showToast(message, type = 'success') {
     }, 3000);
 }
 
-// ==================== SERVICE WORKER REGISTRATION ====================
-// Register Service Worker for PWA (Progressive Web App) functionality
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', async () => {
         try {
-            const registration = await navigator.serviceWorker.register('/service-worker.js');
-            console.log('✓ Service Worker registered successfully');
-            console.log('  - Offline mode enabled');
-            console.log('  - Files cached for offline use');
-            console.log('  - Background sync ready');
-            
-            // Check for updates periodically
-            setInterval(() => {
-                registration.update();
-            }, 60000); // Check every minute
+            await navigator.serviceWorker.register('/service-worker.js');
+            console.log('✓ Service Worker registered');
         } catch (error) {
             console.log('Service Worker registration failed:', error);
-            console.log('App will still work, but offline mode may not be available');
-        }
-    });
-
-    // Listen for controller change (new Service Worker activated)
-    navigator.serviceWorker.addEventListener('controller', () => {
-        console.log('✓ Service Worker updated - reloading app');
-        window.location.reload();
-    });
-
-    // Handle Service Worker messages
-    if (navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({
-            type: 'USER_LOGGED_IN',
-            userId: currentUser?.id
-        });
-    }
-} else {
-    console.warn('Service Worker not supported - offline mode disabled');
-}
-
-// ==================== PWA INSTALLATION PROMPT ====================
-let deferredPrompt;
-window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPrompt = e;
-    
-    // Show install button/prompt to user
-    console.log('✓ PWA install available - Users can "Add to Home Screen"');
-    
-    // Optional: Add a banner suggesting installation
-    const installBanner = document.createElement('div');
-    installBanner.className = 'fixed top-0 left-0 right-0 bg-blue-600 text-white p-4 text-center z-40 flex justify-between items-center';
-    installBanner.innerHTML = `
-        <span>📱 Install Chai POS app on your home screen for quick access!</span>
-        <button onclick="this.parentElement.remove()" class="ml-4 bg-blue-800 px-3 py-1 rounded hover:bg-blue-900">
-            Dismiss
-        </button>
-    `;
-    
-    // Only show if not already installed
-    if (window.matchMedia('(display-mode: standalone)').matches === false) {
-        setTimeout(() => {
-            if (document.body && installBanner.parentElement === null) {
-                document.body.insertBefore(installBanner, document.body.firstChild);
-            }
-        }, 5000);
-    }
-});
-
-window.addEventListener('appinstalled', () => {
-    console.log('✓ PWA installed successfully!');
-    deferredPrompt = null;
-});
-
-// ==================== PUSH NOTIFICATION SUPPORT ====================
-if ('Notification' in window && 'serviceWorker' in navigator) {
-    Notification.requestPermission().then(permission => {
-        if (permission === 'granted') {
-            console.log('✓ Push notifications enabled');
-            // Store notification preference
-            localStorage.setItem('notificationsEnabled', 'true');
         }
     });
 }
