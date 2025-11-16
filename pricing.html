@@ -303,11 +303,12 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/lucide/dist/umd/lucide.min.js"></script>
+    <!-- The enterprise-system.js file contains the secure SubscriptionManager -->
+    <script src="enterprise-system.js"></script>
     <script>
         lucide.createIcons();
 
         // Initialize variables
-        let currentPlan = 'free';
         let billingCycle = 'monthly';
 
         // Supabase client setup
@@ -316,10 +317,13 @@
         const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
         // Razorpay Key ID (this is public)
-        const RAZORPAY_KEY_ID = 'rzp_test_YOUR_PUBLIC_KEY_ID'; // <-- IMPORTANT: Add your Razorpay Key ID here
+        const RAZORPAY_KEY_ID = 'rzp_test_YOUR_KEY_ID'; // <-- IMPORTANT: Add your Razorpay Key ID here
+
+        // Use the centralized managers from enterprise-system.js
+        const subManager = window.EnterpriseSystem.subscriptionManager;
 
         // Initialize on load
-        document.addEventListener('DOMContentLoaded', async () => { // <-- FIX: This was missing
+        document.addEventListener('DOMContentLoaded', async () => {
             await loadUserPlan();
             setBillingCycle('monthly');
             calculateROI();
@@ -328,20 +332,11 @@
         async function loadUserPlan() {
             const { data: { user } } = await supabase.auth.getUser();
             if (user) {
-                const { data, error } = await supabase
-                    .from('subscriptions')
-                    .select('plan')
-                    .eq('user_id', user.id)
-                    .single();
-
-                if (data && !error) {
-                    currentPlan = data.plan;
-                } else {
-                    currentPlan = 'free';
-                }
+                subManager.currentUser = user; // Set the user for the manager
+                await subManager.loadUserSubscription(user.id);
             } else {
                 // Fallback for guest/logged-out users
-                currentPlan = localStorage.getItem('userPlanLevel') || 'free';
+                subManager.userSubscription = { plan: 'free', status: 'active' };
             }
             updatePlanDisplay();
         }
@@ -352,13 +347,14 @@
                 if (btn) btn.textContent = 'Choose Plan';
             });
         
+            const currentPlan = subManager.userSubscription?.plan || 'free';
             // Set the current plan's button text
             const currentPlanBtn = document.getElementById(`${currentPlan}-btn-text`);
             if (currentPlanBtn) {
                 currentPlanBtn.textContent = 'Current Plan';
             }
         
-            // Update the header display for the current plan
+            // Update the header display for the current plan from the manager's plans
             const planDetails = SUBSCRIPTION_PLANS[currentPlan];
             if (planDetails) {
                 document.getElementById('current-plan-name').textContent = planDetails.name;
@@ -393,77 +389,23 @@
         }
 
         async function upgradePlan(plan) {
+            const currentPlan = subManager.userSubscription?.plan || 'free';
             if (plan === currentPlan) {
                 alert('You are already on this plan');
                 return;
             }
 
-            // CRITICAL FIX: Check if user is logged in before calling a secure function.
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) {
                 alert('Please log in or create an account to upgrade your plan.');
                 window.location.href = '/'; // Redirect to login page
                 return;
             }
+            
+            // Use the centralized upgradePlan method
+            const result = await subManager.upgradePlan(plan, RAZORPAY_KEY_ID);
 
-            // Step 1: Call the Edge Function to create a payment order
-            const { data: order, error } = await supabase.functions.invoke('create-payment-order', {
-                body: { plan, billingCycle },
-            });
-
-            if (error) {
-                alert(`Error: ${error.message}`);
-                return;
-            }
-
-            // Step 2: Open Razorpay Checkout with the order_id from the function
-            const options = {
-                key: RAZORPAY_KEY_ID,
-                amount: order.amount,
-                currency: order.currency,
-                name: 'Chai POS',
-                description: `Upgrade to ${SUBSCRIPTION_PLANS[plan].name} Plan`,
-                order_id: order.id,
-                handler: async function (response) {
-                    // Step 3: Payment is successful, now verify it on the server
-                    await verifyPayment(response, plan);
-                },
-                prefill: {
-                    name: 'Your Store Name',
-                    email: 'your-email@example.com',
-                },
-                notes: {
-                    address: 'Chai POS Corporate Office'
-                },
-                theme: {
-                    color: '#78350f'
-                }
-            };
-
-            const rzp = new Razorpay(options);
-            rzp.open();
-        }
-
-        async function verifyPayment(paymentResponse, plan) {
-            const {
-                razorpay_payment_id,
-                razorpay_order_id,
-                razorpay_signature
-            } = paymentResponse;
-
-            const { data, error } = await supabase.functions.invoke('verify-payment', {
-                body: {
-                    orderId: razorpay_order_id,
-                    paymentId: razorpay_payment_id,
-                    signature: razorpay_signature,
-                    plan: plan,
-                    billingCycle: billingCycle
-                },
-            });
-
-            if (error) {
-                alert(`Verification Failed: ${error.message}`);
-            } else if (data.success) {
+            if (result.success) {
                 alert('✅ Payment Successful! Your plan has been upgraded.');
                 // Update UI to reflect the new plan
                 currentPlan = plan;
@@ -471,11 +413,6 @@
                 localStorage.setItem('userPlanLevel', plan);
                 updatePlanDisplay();
             }
-        }
-
-        function initiatePayment(plan, amount) {
-            alert(`Razorpay payment form would open here for ₹${amount} to upgrade to ${plan} plan`);
-            // TODO: Integrate Razorpay payment gateway
         }
 
         function calculateROI() {
@@ -507,7 +444,7 @@
         }
 
         function goBack() {
-            window.location.href = './pos.html'; // <-- FIX: Corrected file path
+            window.location.href = './pos.html';
         }
 
         async function handleLogout() {
