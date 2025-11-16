@@ -81,15 +81,7 @@
           </div>
         </div>
         <div class="border-t pt-4 space-y-3">
-          <div class="flex justify-between text-lg">
-            <span>Subtotal:</span>
-            <button id="apply-discount-btn" class="text-sm text-blue-600 hover:underline focus:outline-none">(Apply Discount)</button>
-            <span><span id="currency-subtotal">₹</span><span id="subtotal">0.00</span></span>
-          </div>
-          <div id="discount-display-row" class="flex justify-between text-lg text-red-600 hidden">
-            <span>Discount (<span id="discount-percentage-view">0</span>%):</span>
-            <span>-<span id="currency-discount">₹</span><span id="discount-amount">0.00</span></span>
-          </div>
+          <div class="flex justify-between text-lg"><span>Subtotal:</span><span><span id="currency-subtotal">₹</span><span id="subtotal">0.00</span></span></div>
           <div class="flex justify-between text-2xl font-bold text-amber-800"><span>Total:</span><span><span id="currency-total">₹</span><span id="total">0.00</span></span></div>
         </div>
         <div class="flex gap-3 mt-4">
@@ -118,14 +110,7 @@
       </div>
       <div class="p-4 border-t bg-gray-50 rounded-b-xl">
         <div class="space-y-2">
-          <div class="flex justify-between text-lg">
-            <span>उपएकूण:</span>
-            <button id="mobile-apply-discount-btn" class="text-sm text-blue-600 hover:underline focus:outline-none">(सूट लागू करा)</button>
-            <span>₹<span id="mobile-subtotal">0.00</span></span>
-          </div>
-          <div id="mobile-discount-display-row" class="flex justify-between text-lg text-red-600 hidden">
-            <span>सूट (<span id="mobile-discount-percentage-view">0</span>%):</span><span>-₹<span id="mobile-discount-amount">0.00</span></span>
-          </div>
+          <div class="flex justify-between text-lg"><span>उपएकूण:</span><span>₹<span id="mobile-subtotal">0.00</span></span></div>
           <div class="flex justify-between text-xl font-bold text-amber-800"><span>एकूण:</span><span>₹<span id="mobile-total">0.00</span></span></div>
         </div>
         <div class="flex gap-2 mt-4">
@@ -273,10 +258,6 @@
   </div>
 
   <script src="pos.js"></script>
-  
-  <!-- Subscription & Feature Management Scripts -->
-  <script src="subscription-manager.js"></script>
-  <script src="feature-gating.js"></script>
   
   <script>
     // Show current plan badge immediately
