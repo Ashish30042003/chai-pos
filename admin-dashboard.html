@@ -6,6 +6,7 @@
     <title>Chai POS - Admin Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="subscription-manager.js"></script>
     <script src="enterprise-system.js"></script>
     <style>
@@ -96,6 +97,22 @@
                                 ₹<span id="stat-avg-order">0</span>
                             </p>
                             <p class="text-xs text-gray-500 mt-2">Per transaction</p>
+                        </div>
+                    </div>
+
+                    <!-- Charts Row -->
+                    <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                        <div class="lg:col-span-3 bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-lg font-semibold text-amber-800 mb-4">Revenue (Last 30 Days)</h3>
+                            <div class="chart-container">
+                                <canvas id="revenue-chart"></canvas>
+                            </div>
+                        </div>
+                        <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow-md">
+                            <h3 class="text-lg font-semibold text-amber-800 mb-4">Subscriber Distribution</h3>
+                            <div class="chart-container">
+                                <canvas id="plans-chart"></canvas>
+                            </div>
                         </div>
                     </div>
 

@@ -1,11 +1,13 @@
 /**
- * CHAI POS - ADMIN DASHBOARD
+ * CHAI POS - ADMIN DASHBOARD (REFACTORED)
  * Comprehensive management interface for subscriptions, payments, and analytics
  */
 
 let supabase;
 let currentUser;
 let currentSection = 'dashboard';
+let revenueChart = null;
+let plansChart = null;
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', async () => {
@@ -15,15 +17,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 function initializeSupabase() {
-  const SUPABASE_URL = localStorage.getItem('supabase_url');
-  const SUPABASE_KEY = localStorage.getItem('supabase_key');
-  
-  if (!SUPABASE_URL || !SUPABASE_KEY) {
-    alert('Supabase credentials not found. Please login first.');
-    window.location.href = '/POS.html';
-    return;
-  }
-  
+  // Directly initialize Supabase with the public credentials
+  const SUPABASE_URL = 'https://stxehkasvwxkbpoiifir.supabase.co';
+  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0eGVoa2Fzdnd4a2Jwb2lpZmlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5MjIxMDgsImV4cCI6MjA3ODQ5ODEwOH0.Fl6kEg99OuveCLrGp2DdECgxrVEooovn6QgKqRZokZY';
   supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 }
 
@@ -31,12 +27,21 @@ async function authenticateUser() {
   try {
     const { data: { user }, error } = await supabase.auth.getUser();
     
-    if (error || !user) {
-      window.location.href = '/POS.html';
+    if (error || !user) { // If no user is logged in, redirect.
+      window.location.href = '/';
       return;
     }
     
     currentUser = user;
+    
+    // CRITICAL: Verify if the user is an admin.
+    const isAdmin = await window.EnterpriseSystem.adminDashboard.verifyAdminAccess(user.id);
+    if (!isAdmin) {
+      alert('Access Denied. You do not have permission to view this page.');
+      window.location.href = '/POS.html'; // Redirect non-admins
+      return;
+    }
+    
     document.getElementById('user-email').textContent = user.email;
     
   } catch (error) {
@@ -94,14 +99,18 @@ async function loadDashboard() {
     const stats = await getDashboardStats();
     
     // Update stat cards
-    document.getElementById('stat-total-subscribers').textContent = stats.totalSubscribers;
-    document.getElementById('stat-monthly-revenue').textContent = stats.monthlyRevenue.toLocaleString();
-    document.getElementById('stat-total-orders').textContent = stats.totalOrders;
-    document.getElementById('stat-avg-order').textContent = stats.avgOrderValue.toLocaleString();
+    document.getElementById('stat-total-subscribers').textContent = stats.totalSubscribers || 0;
+    document.getElementById('stat-monthly-revenue').textContent = (stats.monthlyRevenue || 0).toLocaleString();
+    document.getElementById('stat-total-orders').textContent = stats.totalOrders || 0;
+    document.getElementById('stat-avg-order').textContent = (stats.avgOrderValue || 0).toLocaleString();
     
     // Load recent data
-    await loadRecentSubscribers();
-    await loadRecentPayments();
+    // The dashboard view uses the same table as the subscribers/payments view, so we load the full data.
+    await loadSubscribers(5); // Load 5 most recent subscribers
+    
+    // Render charts
+    renderRevenueChart(stats.revenueData);
+    renderPlansChart(stats.planDistribution);
     
   } catch (error) {
     console.error('Error loading dashboard:', error);
@@ -111,52 +120,22 @@ async function loadDashboard() {
   }
 }
 
-async function loadRecentPayments() {
-  try {
-    const { data: payments } = await supabase
-      .from('payments')
-      .select('*')
-      .eq('status', 'completed')
-      .order('created_at', { ascending: false })
-      .limit(5);
-    
-    const tbody = document.getElementById('payments-table');
-    if (!payments || payments.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-gray-500">No recent payments</td></tr>';
-      return;
-    }
-    
-    tbody.innerHTML = payments.map(p => `
-      <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${p.user_id.substring(0, 8)}...</td>
-        <td class="px-4 py-3"><span class="px-3 py-1 rounded text-sm bg-blue-100">${p.plan}</span></td>
-        <td class="px-4 py-3 font-semibold">₹${p.amount.toLocaleString()}</td>
-        <td class="px-4 py-3"><span class="px-3 py-1 rounded text-sm ${getPaymentStatusBadge(p.status)}">${p.status.toUpperCase()}</span></td>
-        <td class="px-4 py-3">${new Date(p.created_at).toLocaleDateString()}</td>
-        <td class="px-4 py-3">
-          ${p.status === 'completed' ? `<button onclick="issueRefund('${p.id}', ${p.amount})" class="text-red-600 text-sm font-semibold">Refund</button>` : '-'}
-        </td>
-      </tr>
-    `).join('');
-  } catch (error) {
-    console.error('Error:', error);
-    showError('Could not load recent payments.');
-  }
-}
-
 async function getDashboardStats() {
   try {
+    const thirtyDaysAgo = new Date(new Date().setDate(new Date().getDate() - 30)).toISOString();
+
     // Get subscribers
     const { data: subscribers } = await supabase
       .from('subscriptions')
       .select('plan, id')
       .eq('status', 'active');
     
-    // Get payments
+    // Get payments from the last 30 days
     const { data: payments } = await supabase
       .from('payments')
-      .select('amount')
-      .eq('status', 'completed');
+      .select('amount, created_at')
+      .eq('status', 'completed')
+      .gte('created_at', thirtyDaysAgo);
     
     // Get orders
     const { data: orders } = await supabase
@@ -168,11 +147,30 @@ async function getDashboardStats() {
       ? Math.round((orders || []).reduce((sum, o) => sum + (o.total || 0), 0) / (orders || []).length)
       : 0;
     
+    // Process data for charts
+    const planDistribution = (subscribers || []).reduce((acc, sub) => {
+      acc[sub.plan] = (acc[sub.plan] || 0) + 1;
+      return acc;
+    }, {});
+
+    const revenueByDay = (payments || []).reduce((acc, p) => {
+      const day = new Date(p.created_at).toISOString().split('T')[0];
+      acc[day] = (acc[day] || 0) + p.amount;
+      return acc;
+    }, {});
+
+    const revenueData = {
+      labels: Object.keys(revenueByDay).sort(),
+      data: Object.values(revenueByDay)
+    };
+
     return {
       totalSubscribers: (subscribers || []).length,
       monthlyRevenue: monthlyRevenue,
       totalOrders: (orders || []).length,
-      avgOrderValue: avgOrderValue
+      avgOrderValue: avgOrderValue,
+      planDistribution,
+      revenueData
     };
   } catch (error) {
     console.error('Error getting stats:', error);
@@ -181,49 +179,20 @@ async function getDashboardStats() {
       totalSubscribers: 0,
       monthlyRevenue: 0,
       totalOrders: 0,
-      avgOrderValue: 0
+      avgOrderValue: 0,
+      planDistribution: {},
+      revenueData: { labels: [], data: [] }
     };
   }
 }
 
-async function loadRecentSubscribers() {
+async function loadSubscribers(limit = 50) {
   try {
     const { data: subscriptions } = await supabase
       .from('subscriptions')
-      .select('id, plan, status, user_id, created_at')
+      .select('*, users(email)') // Join with users table to get email
       .order('created_at', { ascending: false })
-      .limit(5);
-    
-    const tbody = document.getElementById('subscribers-table');
-    if (!subscriptions || subscriptions.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-gray-500">No subscribers yet</td></tr>';
-      return;
-    }
-    
-    tbody.innerHTML = subscriptions.map(sub => `
-      <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${sub.user_id.substring(0, 8)}...</td>
-        <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getPlanBadgeClass(sub.plan)}">${sub.plan.toUpperCase()}</span></td>
-        <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getStatusBadgeClass(sub.status)}">${sub.status.toUpperCase()}</span></td>
-        <td class="px-4 py-3">${new Date(sub.created_at).toLocaleDateString()}</td>
-        <td class="px-4 py-3"><button onclick="manageSubscription('${sub.user_id}')" class="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 text-sm">Manage</button></td>
-      </tr>
-    `).join('');
-  } catch (error) {
-    console.error('Error:', error);
-    showError('Could not load recent subscribers.');
-  }
-}
-
-// ==================== SUBSCRIBERS ====================
-
-async function loadSubscribers() {
-  showLoading('subscribers-section');
-  try {
-    const { data: subscriptions } = await supabase
-      .from('subscriptions')
-      .select('*')
-      .order('created_at', { ascending: false });
+      .limit(limit);
     
     const tbody = document.getElementById('subscribers-table');
     if (!subscriptions || subscriptions.length === 0) {
@@ -233,54 +202,24 @@ async function loadSubscribers() {
     
     tbody.innerHTML = subscriptions.map(sub => `
       <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${sub.user_id.substring(0, 8)}...</td>
+        <td class="px-4 py-3">${sub.users.email || sub.user_id.substring(0, 8) + '...'}</td>
         <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getPlanBadgeClass(sub.plan)}">${sub.plan.toUpperCase()}</span></td>
         <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getStatusBadgeClass(sub.status)}">${sub.status.toUpperCase()}</span></td>
+        <td class="px-4 py-3">${new Date(sub.start_date).toLocaleDateString()}</td>
         <td class="px-4 py-3">${new Date(sub.renewal_date).toLocaleDateString()}</td>
+        <td class="px-4 py-3">${new Date(sub.created_at).toLocaleDateString()}</td>
         <td class="px-4 py-3">
-          <button onclick="manageSubscription('${sub.user_id}')" class="bg-amber-600 text-white px-3 py-1 rounded text-sm mr-2">Edit</button>
-          <button onclick="cancelSubscription('${sub.user_id}')" class="bg-red-600 text-white px-3 py-1 rounded text-sm">Cancel</button>
+          <button onclick="manageSubscription('${sub.user_id}')" class="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 text-sm">Manage</button>
         </td>
       </tr>
     `).join('');
   } catch (error) {
     console.error('Error:', error);
     showError('Could not load subscribers.');
-  } finally {
-    hideLoading('subscribers-section');
   }
 }
 
-async function loadRecentSubscribers() {
-  try {
-    const { data: subscriptions } = await supabase
-      .from('subscriptions')
-      .select('id, plan, status, user_id, created_at')
-      .order('created_at', { ascending: false })
-      .limit(5);
-    
-    const tbody = document.getElementById('subscribers-table');
-    if (!subscriptions || subscriptions.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-gray-500">No subscribers yet</td></tr>';
-      return;
-    }
-    
-    tbody.innerHTML = subscriptions.map(sub => `
-      <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${sub.user_id.substring(0, 8)}...</td>
-        <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getPlanBadgeClass(sub.plan)}">${sub.plan.toUpperCase()}</span></td>
-        <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getStatusBadgeClass(sub.status)}">${sub.status.toUpperCase()}</span></td>
-        <td class="px-4 py-3">${new Date(sub.created_at).toLocaleDateString()}</td>
-        <td class="px-4 py-3"><button onclick="manageSubscription('${sub.user_id}')" class="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 text-sm">Manage</button></td>
-      </tr>
-    `).join('');
-  } catch (error) {
-    console.error('Error:', error);
-    showError('Could not load recent subscribers.');
-  }
-}
-
-async function loadPayments() {
+async function loadPayments(limit = 50) {
   showLoading('payments-section');
   try {
     const { data: payments } = await supabase
@@ -296,7 +235,7 @@ async function loadPayments() {
     
     tbody.innerHTML = payments.map(p => `
       <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${p.user_id.substring(0, 8)}...</td>
+        <td class="px-4 py-3">${p.user_id ? p.user_id.substring(0, 8) : 'N/A'}...</td>
         <td class="px-4 py-3"><span class="px-3 py-1 rounded text-sm bg-blue-100">${p.plan}</span></td>
         <td class="px-4 py-3 font-semibold">₹${p.amount.toLocaleString()}</td>
         <td class="px-4 py-3"><span class="px-3 py-1 rounded text-sm ${getPaymentStatusBadge(p.status)}">${p.status.toUpperCase()}</span></td>
@@ -314,14 +253,14 @@ async function loadPayments() {
   }
 }
 
-async function loadOrders() {
+async function loadOrders(limit = 50) {
   showLoading('orders-section');
   try {
     const { data: orders } = await supabase
       .from('orders')
-      .select('*')
+      .select('*, users(email)')
       .order('created_at', { ascending: false })
-      .limit(50);
+      .limit(limit);
     
     const tbody = document.getElementById('orders-table');
     if (!orders || orders.length === 0) {
@@ -331,7 +270,7 @@ async function loadOrders() {
     
     tbody.innerHTML = orders.map(o => `
       <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${o.user_id.substring(0, 8)}...</td>
+        <td class="px-4 py-3">${o.users.email || o.user_id.substring(0, 8) + '...'}</td>
         <td class="px-4 py-3">₹${o.total || 0}</td>
         <td class="px-4 py-3">${o.items?.length || 0}</td>
         <td class="px-4 py-3">${new Date(o.created_at).toLocaleDateString()}</td>
@@ -344,14 +283,6 @@ async function loadOrders() {
   } finally {
     hideLoading('orders-section');
   }
-}
-
-async function loadReports() {
-    hideLoading('reports-section');
-    const today = new Date();
-    const lastMonth = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
-    document.getElementById('report-from-date').valueAsDate = lastMonth;
-    document.getElementById('report-to-date').valueAsDate = today;
 }
 
 function manageSubscription(userId) {
@@ -400,62 +331,6 @@ async function cancelSubscription(userId) {
 
 // ==================== PAYMENTS ====================
 
-async function loadPayments() {
-  try {
-    const { data: payments } = await supabase
-      .from('payments')
-      .select('*')
-      .order('created_at', { ascending: false });
-    
-    const tbody = document.getElementById('payments-table');
-    if (!payments) return;
-    
-    tbody.innerHTML = payments.map(p => `
-      <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${p.user_id.substring(0, 8)}...</td>
-        <td class="px-4 py-3"><span class="px-3 py-1 rounded text-sm bg-blue-100">${p.plan}</span></td>
-        <td class="px-4 py-3 font-semibold">₹${p.amount.toLocaleString()}</td>
-        <td class="px-4 py-3"><span class="px-3 py-1 rounded text-sm ${getPaymentStatusBadge(p.status)}">${p.status.toUpperCase()}</span></td>
-        <td class="px-4 py-3">${new Date(p.created_at).toLocaleDateString()}</td>
-        <td class="px-4 py-3">
-          ${p.status === 'completed' ? `<button onclick="issueRefund('${p.id}', ${p.amount})" class="text-red-600 text-sm font-semibold">Refund</button>` : '-'}
-        </td>
-      </tr>
-    `).join('');
-  } catch (error) {
-    console.error('Error:', error);
-    showError('Could not load payments.');
-  }
-}
-
-async function loadRecentPayments() {
-  try {
-    const { data: payments } = await supabase
-      .from('payments')
-      .select('*')
-      .eq('status', 'completed')
-      .order('created_at', { ascending: false })
-      .limit(5);
-    
-    const tbody = document.getElementById('payments-table');
-    if (!payments) return;
-    
-    tbody.innerHTML = payments.map(p => `
-      <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${p.user_id.substring(0, 8)}...</td>
-        <td class="px-4 py-3">${p.plan}</td>
-        <td class="px-4 py-3">₹${p.amount}</td>
-        <td class="px-4 py-3"><span class="px-3 py-1 bg-green-100 text-green-800 rounded text-sm">Completed</span></td>
-        <td class="px-4 py-3">${new Date(p.created_at).toLocaleDateString()}</td>
-        <td class="px-4 py-3"><button onclick="issueRefund('${p.id}', ${p.amount})" class="text-red-600 text-sm">Refund</button></td>
-      </tr>
-    `).join('');
-  } catch (error) {
-    console.error('Error:', error);
-    showError('Could not load recent payments.');
-  }
-}
-
 function issueRefund(paymentId, amount) {
   const modal = document.getElementById('refund-modal');
   modal.dataset.paymentId = paymentId;
@@ -490,39 +365,14 @@ async function confirmRefund() {
 
 // ==================== ORDERS ====================
 
-async function loadOrders() {
-  try {
-    const { data: orders } = await supabase
-      .from('orders')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(50);
-    
-    const tbody = document.getElementById('orders-table');
-    if (!orders) return;
-    
-    tbody.innerHTML = orders.map(o => `
-      <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${o.user_id.substring(0, 8)}...</td>
-        <td class="px-4 py-3">₹${o.total || 0}</td>
-        <td class="px-4 py-3">${o.items?.length || 0}</td>
-        <td class="px-4 py-3">${new Date(o.created_at).toLocaleDateString()}</td>
-        <td class="px-4 py-3"><span class="px-3 py-1 bg-green-100 text-green-800 rounded text-sm">Completed</span></td>
-      </tr>
-    `).join('');
-  } catch (error) {
-    console.error('Error:', error);
-    showError('Could not load orders.');
-  }
-}
-
 // ==================== REPORTS ====================
 
 async function loadReports() {
-  const today = new Date();
-  const lastMonth = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
-  document.getElementById('report-from-date').valueAsDate = lastMonth;
-  document.getElementById('report-to-date').valueAsDate = today;
+    hideLoading('reports-section');
+    const today = new Date();
+    const lastMonth = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+    document.getElementById('report-from-date').valueAsDate = lastMonth;
+    document.getElementById('report-to-date').valueAsDate = today;
 }
 
 async function generateReport(type) {
@@ -539,6 +389,72 @@ async function generateReport(type) {
 
 function downloadReport() {
   alert('CSV export coming soon');
+}
+
+// ==================== CHARTS ====================
+
+function renderRevenueChart(revenueData) {
+  const ctx = document.getElementById('revenue-chart').getContext('2d');
+  if (revenueChart) {
+    revenueChart.destroy();
+  }
+  revenueChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: revenueData.labels,
+      datasets: [{
+        label: 'Revenue',
+        data: revenueData.data,
+        borderColor: '#16a34a', // green-600
+        backgroundColor: 'rgba(22, 163, 74, 0.1)',
+        fill: true,
+        tension: 0.3,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            callback: function(value) { return '₹' + value; }
+          }
+        }
+      }
+    }
+  });
+}
+
+function renderPlansChart(planData) {
+  const ctx = document.getElementById('plans-chart').getContext('2d');
+  if (plansChart) {
+    plansChart.destroy();
+  }
+  plansChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(planData),
+      datasets: [{
+        label: 'Subscribers',
+        data: Object.values(planData),
+        backgroundColor: [
+          '#6b7280', // gray-500 for free
+          '#3b82f6', // blue-500 for basic
+          '#8b5cf6', // violet-500 for pro
+          '#f59e0b'  // amber-500 for premium
+        ],
+        hoverOffset: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom' }
+      }
+    }
+  });
 }
 
 // ==================== UTILITIES ====================
@@ -576,13 +492,9 @@ function closeModal(modalId) {
   document.getElementById(modalId).classList.add('hidden');
 }
 
-function showError(message) {
-  alert(`Error: ${message}`);
-}
-
 async function handleLogout() {
   await supabase.auth.signOut();
-  window.location.href = '/POS.html';
+  window.location.href = '/';
 }
 
 // Update connection status

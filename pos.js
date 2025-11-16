@@ -21,9 +21,7 @@ const defaultMenuItems = [
     { id: 'samosa', name: 'समोसा', price: 12, icon: '🥟', stock: 60 }
 ];
 
-let menuItems = [], currentOrder = [], allOrders = [], lastReceiptData = null;
-let currentUser = null;
-let isGuestMode = false;
+let menuItems = [], currentOrder = [], allOrders = [], customers = [], lastReceiptData = null, currentCustomer = nullfalse;
 
 document.addEventListener('DOMContentLoaded', initializeApp);
 
@@ -57,7 +55,8 @@ async function initializeApp() {
 
 function renderAll() {
     renderMenuItems();
-    // renderManageItems(); // This function is not defined in pos.js
+    renderManageItems();
+    renderCustomerList();
     renderOrderHistory();
     updateCurrentDate();
     updateDailyTotal();
@@ -73,14 +72,48 @@ function loadLocalData() {
 }
 
 async function loadCloudData() {
-    // In a real app, you would fetch menu and orders from Supabase here
-    // For now, we continue to use localStorage as the primary source for simplicity
-    // but will save completed orders to the cloud.
-    loadLocalData();
+    try {
+        showLoading();
+        // Fetch menu, orders, and customers from the cloud simultaneously
+        const [menuResponse, ordersResponse, customersResponse] = await Promise.all([
+            supabase.from('menu_items').select('*').eq('user_id', currentUser.id),
+            supabase.from('orders').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false }).limit(100),
+            supabase.from('customers').select('*').eq('user_id', currentUser.id)
+        ]);
+
+        if (menuResponse.error) throw menuResponse.error;
+        if (ordersResponse.error) throw ordersResponse.error;
+
+        // If the user has no menu items in the cloud, populate with defaults and save them.
+        if (menuResponse.data.length === 0) {
+            console.log('No cloud menu found. Populating with default items.');
+            const itemsToInsert = defaultMenuItems.map(item => ({ ...item, user_id: currentUser.id }));
+            const { data: newItems, error: insertError } = await supabase.from('menu_items').insert(itemsToInsert).select();
+            if (insertError) throw insertError;
+            menuItems = newItems;
+        } else {
+            menuItems = menuResponse.data;
+        }
+
+        allOrders = ordersResponse.data || [];
+        customers = customersResponse.data || [];
+
+        // Save the fetched cloud data to local storage for offline access
+        saveMenuToStorage();
+        saveOrdersToStorage();
+        saveCustomersToStorage();
+    } catch (error) {
+        showToast('Could not load cloud data. Using local version.', 'error');
+        console.error('Error loading cloud data:', error);
+        loadLocalData(); // Fallback to local data if cloud fetch fails
+    } finally {
+        hideLoading();
+    }
 }
 
 function saveMenuToStorage() { localStorage.setItem('posMenuItems', JSON.stringify(menuItems)); }
 function saveOrdersToStorage() { localStorage.setItem('posAllOrders', JSON.stringify(allOrders)); }
+function saveCustomersToStorage() { localStorage.setItem('posCustomers', JSON.stringify(customers)); }
 
 function renderMenuItems() {
     const container = document.getElementById('menu-items');
@@ -127,11 +160,30 @@ function renderCurrentOrder() {
 
 function updateOrderTotal() {
     const subtotal = currentOrder.reduce((sum, item) => sum + item.total, 0);
+    const discountAmount = (subtotal * currentDiscountPercentage) / 100;
+    const total = subtotal - discountAmount;
+
     document.getElementById('subtotal').textContent = subtotal.toFixed(2);
-    document.getElementById('total').textContent = subtotal.toFixed(2);
+    document.getElementById('total').textContent = total.toFixed(2);
+
     document.getElementById('mobile-subtotal').textContent = subtotal.toFixed(2);
-    document.getElementById('mobile-total').textContent = subtotal.toFixed(2);
-    document.getElementById('floating-cart-total').textContent = subtotal.toFixed(2);
+    document.getElementById('mobile-total').textContent = total.toFixed(2);
+    document.getElementById('floating-cart-total').textContent = total.toFixed(2);
+
+    // Update discount display
+    const discountRow = document.getElementById('discount-display-row');
+    const mobileDiscountRow = document.getElementById('mobile-discount-display-row');
+    if (currentDiscountPercentage > 0) {
+        document.getElementById('discount-percentage-view').textContent = currentDiscountPercentage;
+        document.getElementById('discount-amount').textContent = discountAmount.toFixed(2);
+        document.getElementById('mobile-discount-percentage-view').textContent = currentDiscountPercentage;
+        document.getElementById('mobile-discount-amount').textContent = discountAmount.toFixed(2);
+        discountRow.classList.remove('hidden');
+        mobileDiscountRow.classList.remove('hidden');
+    } else {
+        discountRow.classList.add('hidden');
+        mobileDiscountRow.classList.add('hidden');
+    }
 }
 
 function updateDailyTotal() {
@@ -154,45 +206,18 @@ function renderManageItems() {
     if (menuItems.length === 0) { container.innerHTML = '<p class="text-gray-500 text-sm">No items found.</p>'; return; }
     menuItems.forEach(item => {
         const itemElement = document.createElement('div');
-        itemElement.className = 'flex items-center justify-between p-2 bg-gray-50 rounded-lg';
-        itemElement.innerHTML = `<div class="flex-1 min-w-0"><p class="font-medium text-sm truncate">${item.name} (${item.icon})</p><p class="text-xs text-gray-600">Price: ₹${item.price} | Stock: ${item.stock}</p></div><div class="flex gap-2 ml-2"><button class="reset-stock-btn text-blue-600 hover:text-blue-800 p-1" data-id="${item.id}" title="Reset Stock"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></svg></button><button class="remove-item-btn text-red-600 hover:text-red-800 p-1" data-id="${item.id}" title="Remove Item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button></div>`;
+        itemElement.className = 'flex items-center justify-between p-3 bg-gray-50 rounded-lg';
+        itemElement.innerHTML = `<div class="flex-1 min-w-0"><p class="font-medium text-sm truncate">${item.name} (${item.icon})</p><p class="text-xs text-gray-600">Price: ₹${item.price} | Stock: ${item.stock}</p></div><div class="ml-2"><button class="edit-item-btn text-blue-600 hover:text-blue-800 p-1" data-id="${item.id}" title="Edit Item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button></div>`;
         container.appendChild(itemElement);
     });
-}
-
-function renderOrderHistory() {
-    const container = document.getElementById('history-list');
-    const datePicker = document.getElementById('history-date-picker');
-    const selectedDate = datePicker.value ? new Date(datePicker.value).toDateString() : new Date().toDateString();
-    if (!datePicker.value) datePicker.valueAsDate = new Date();
-    const filteredOrders = allOrders.filter(order => new Date(order.timestamp).toDateString() === selectedDate).reverse();
-    if (filteredOrders.length === 0) { container.innerHTML = '<p class="text-gray-500 text-center py-4">या तारखेसाठी कोणतेही ऑर्डर नाहीत.</p>'; return; }
-    container.innerHTML = '';
-    filteredOrders.forEach(order => {
-        const orderTime = new Date(order.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-        const itemElement = document.createElement('div');
-        itemElement.className = 'p-3 bg-gray-50 rounded-lg border';
-        itemElement.innerHTML = `<div class="flex justify-between items-center mb-2"><div class="font-semibold text-gray-800">Order #${order.id.slice(-6)}</div><div class="text-sm font-medium text-amber-700">₹${order.total.toFixed(2)}</div></div><div class="text-xs text-gray-600 mb-2">${orderTime}</div><ul class="text-sm text-gray-700 space-y-1">${order.items.map(item => `<li>- ${item.name} (x${item.quantity})</li>`).join('')}</ul>`;
-        container.appendChild(itemElement);
+.i}rcclassName = 'p-3 bg-gray-100 rounded-lg flex justify-between items-center';
+        customerEl.innerHTML = `
+            <div>
+                <p class="font-semibold">${customer.name}<
+etElemdgddsil-enmentById('print-receipt-btn').addEventListener('click', handlePrintReceipt);
+    ['settings-modal', 'history-modal', 'reports-modal', 'customers-modal', 'receipt-modal', 'mobile-order-modal', 'edit-item-modal'].forEach(id => {
+        document.getElementById(id).addEventListener('click', (e) => { if (e.target.id === id) hideModal(id); });
     });
-}
-
-function renderReceipt(order) {
-    const container = document.getElementById('print-area');
-    const now = new Date(order.timestamp);
-    const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-    let itemsHTML = order.items.map(item => `<tr class="text-sm"><td class="py-1">${item.name} (x${item.quantity})</td><td class="py-1 text-right">₹${item.total.toFixed(2)}</td></tr>`).join('');
-    container.innerHTML = `<div class="text-center mb-4"><h3 class="text-xl font-bold">${defaultConfig.store_name}</h3><p class="text-xs text-gray-600">${dateStr} ${timeStr}</p><p class="text-xs text-gray-500">Order ID: #${order.id.slice(-6)}</p></div><div class="border-t border-b border-dashed py-3 space-y-1"><table class="w-full"><thead><tr class="text-sm font-semibold border-b border-dashed"><td class="pb-1">Item</td><td class="pb-1 text-right">Total</td></tr></thead><tbody>${itemsHTML}</tbody></table></div><div class="mt-3 space-y-1"><div class="flex justify-between text-sm font-medium text-black"><span>Subtotal:</span><span>₹${order.total.toFixed(2)}</span></div><div class="flex justify-between text-lg font-bold text-black"><span>Total:</span><span>₹${order.total.toFixed(2)}</span></div></div><div class="text-center text-xs text-gray-600 mt-4"><p>${defaultConfig.footer_text}</p></div>`;
-}
-
-function setupEventListeners() {
-    document.getElementById('clear-order').addEventListener('click', clearOrder);
-    document.getElementById('complete-order').addEventListener('click', handleCompleteOrder);
-    document.getElementById('floating-cart-btn').addEventListener('click', () => showModal('mobile-order-modal'));
-    document.getElementById('close-mobile-order-btn').addEventListener('click', () => hideModal('mobile-order-modal'));
-    document.getElementById('mobile-clear-order').addEventListener('click', clearOrder);
-    document.getElementById('mobile-complete-order').addEventListener('click', handleCompleteOrder);
     
     setInterval(updateCurrentDate, 60000);
 }
@@ -223,20 +248,48 @@ function updateQuantity(index, change) {
     renderCurrentOrder();
 }
 
-function clearOrder() { currentOrder = []; renderCurrentOrder(); }
+function clearOrder() {
+    currentOrder = [];
+    currentDiscountPercentage = 0;
+    renderCurrentOrder();
+}
+
+function handleApplyDiscount() {
+    const currentSubtotal = currentOrder.reduce((sum, item) => sum + item.total, 0);
+    if (currentSubtotal === 0) {
+        showToast("Cannot apply discount to an empty order.", "error");
+        return;
+    }
+
+    const discount = prompt("Enter discount percentage (e.g., 10 for 10%) or 0 to remove discount:", currentDiscountPercentage || '0');
+    const discountValue = parseFloat(discount);
+
+    if (discount !== null && !isNaN(discountValue) && discountValue >= 0 && discountValue <= 100) {
+        currentDiscountPercentage = discountValue;
+        updateOrderTotal();
+        showToast(discountValue > 0 ? `Applied ${discountValue}% discount.` : "Discount removed.", "success");
+    } else if (discount !== null) {
+        showToast("Invalid discount percentage. Please enter a number between 0 and 100.", "error");
+    }
+}
 
 async function handleCompleteOrder() {
     if (currentOrder.length === 0) { showToast("Order is empty!", "error"); return; }
     showLoading();
 
-    const orderTotal = currentOrder.reduce((sum, item) => sum + item.total, 0);
+    const subtotal = currentOrder.reduce((sum, item) => sum + item.total, 0);
+    const discountAmount = (subtotal * currentDiscountPercentage) / 100;
+    const total = subtotal - discountAmount;
     const orderTimestamp = new Date().toISOString();
     const orderData = {
         id: `order-${Date.now()}`,
         items: [...currentOrder],
-        total: orderTotal,
+         discountPercentage: currentDiscountPercentage,
+
+        total: total,
         timestamp: orderTimestamp,
-        user_id: currentUser ? currentUser.id : null
+        user_id: currentUser ? currentUser.id : null,
+        customer_id: currentCustomer ? currentCustomer.id : null
     };
 
     let stockUpdated = updateStock();
@@ -257,8 +310,11 @@ async function handleCompleteOrder() {
     if (currentUser && !isGuestMode) {
         const { error } = await supabase.from('orders').insert({
             user_id: orderData.user_id,
+            customer_id: orderData.customer_id,
+            subtotal: orderData.subtotal,
+            discount_percentage: orderData.discountPercentage,
+            discount_amount: orderData.discountAmount,
             total: orderData.total,
-            items: orderData.items,
             created_at: orderData.timestamp
         });
         if (error) {
@@ -266,9 +322,11 @@ async function handleCompleteOrder() {
             console.error('Supabase order insert error:', error);
         }
     }
-
     lastReceiptData = orderData;
     currentOrder = [];
+    currentDiscountPercentage = 0;
+
+    handleRemoveCustomer(); // Clear customer from order
 
     setTimeout(() => {
         hideLoading(); renderCurrentOrder(); updateDailyTotal(); renderOrderHistory(); renderMenuItems(); renderManageItems();
@@ -288,6 +346,194 @@ function updateStock() {
         menuItem.stock -= orderItem.quantity;
     }
     return true;
+}
+
+async function handleAddNewItem() {
+    const name = document.getElementById('new-item-name').value;
+    const price = parseFloat(document.getElementById('new-item-price').value);
+    const icon = document.getElementById('new-item-icon').value;
+    const stock = parseInt(document.getElementById('new-item-stock').value);
+    if (!name || !    if (price <= 0 || stock < 0) { showToast("Price and stock must be positive numbers.", "error"); return; }
+
+    const newItemData = { name, price, icon, stock, user_id: currentUser.id };
+
+    if (currentUser && !isGuestMode) {
+        const { data, error } = await supabase.from('menu_items').insert(newItemData).select().single();
+        if (error) {
+            showToast('Failed to add item to cloud.', 'error');
+            return;
+        menuItems.push(data);
+    } else {
+        menuItems.push({ ...newItemData, id: `local-${Date.now()}` });
+    }
+    saveMenuToStorage();
+    renderMenuItems(); renderManageItems();
+    document.getElementById('new-item-name').value = '';
+    document.getElementById('new-item-price').value = '';
+    document.getElementById('new-item-icon').value = '';
+    document.getElementById('new-item-stock').value = '';
+    showToast("New item added successfully!", "success");
+}
+
+async function handleManageItemsClick(e) {
+    const editBtn = e.target.closest('.edit-item-btn');
+    if (editBtn) {
+        const id = editBtn.dataset.id;
+        const item = menuItems.find(i => i.id == id);
+        if (item) {
+            document.getElementById('edit-item-id').value = item.id;
+            document.getElementById('edit-item-name').value = item.name;
+            document.getElementById('edit-item-price').value = item.price;
+            document.getElementById('edit-item-icon').value = item.icon;
+            document.getElementById('edit-item-stock').value = item.stock;
+            showModal('edit-item-modal');
+        }
+    }
+}
+
+async function handleUpdateItem() {
+    const id = document.getElementById('edit-item-id').value;
+    const name = document.getElementById('edit-item-name').value;
+    const price = parseFloat(document.getElementById('edit-item-price').value);
+    const icon = document.getElementById('edit-item-icon').value;
+    const stock = parseInt(document.getElementById('edit-item-stock').value);
+
+    if (!name || !price || !icon || isNaN(stock)) {
+        showToast("Please fill all fields correctly.", "error");
+        return;
+    }
+    if (price <= 0 || stock < 0) {
+        showToast("Price and stock must be positive numbers.", "error");
+        return;
+    }
+
+    const updatedItemData = { name, price, icon, stock };
+
+    if (currentUser && !isGuestMode) {
+        const { data, error } = await supabase.from('menu_items').update(updatedItemData).eq('id', id).select().single();
+        if (error) {
+            showToast('Failed to update item in cloud.', 'error');
+            console.error('Item update error:', error);
+            return;
+        }
+        const index = menuItems.findIndex(item => item.id === id);
+        if (index !== -1) {
+            menuItems[index] = data;
+        }
+    } else {
+        const index = menuItems.findIndex(item => item.id === id);
+        if (index !== -1) {
+            menuItems[index] = { ...menuItems[index], ...updatedItemData };
+        }
+    }
+
+    saveMenuToStorage();
+    renderMenuItems();
+    renderManageItems();
+    hideModal('edit-item-modal');
+    showToast("Item updated successfully!", "success");
+}
+
+async function handleRemoveItem() {
+    const id = document.getElementById('edit-item-id').value;
+    if (!id) return;
+
+    if (confirm('Are you sure you want to delete this item? This cannot be undone.')) {
+        if (currentUser && !isGuestMode) {
+            const { error } = await supabase.from('menu_items').delete().eq('id', id);
+            if (error) {
+                showToast('Failed to remove item from cloud.', 'error');
+                return;
+            }
+        }
+        menuItems = menuItems.filter(item => item.id !== id);
+        saveMenuToStorage();
+        renderMenuItems();
+        renderManageItems();
+        hideModal('edit-item-modal');
+        showToast("Item removed.", "success");
+    }
+}
+
+async function handleAddCustomer() {
+    const name = document.getElementById('new-customer-name').value.trim();
+    const phone = document.getElementById('new-customer-phone').value.trim();
+
+    if (!name) {
+        showToast('Customer name is required.', 'error');
+        return;
+    }
+
+    const newCustomerData = { name, phone, user_id: currentUser.id };
+
+    if (currentUser && !isGuestMode) {
+        const { data, error } = await supabase.from('customers').insert(newCustomerData).select().single();
+        if (error) {
+            showToast('Failed to add customer.', 'error');
+            return;
+        }
+        customers.push(data);
+    } else {
+        customers.push({ ...newCustomerData, id: `local-${Date.now()}` });
+    }
+
+    saveCustomersToStorage();
+    renderCustomerList();
+    document.getElementById('new-customer-name').value = '';
+    document.getElementById('new-customer-phone').value = '';
+    showToast('Customer added successfully!', 'success');
+}
+
+function handleSelectCustomer(e) {
+    if (e.target.classList.contains('select-customer-btn')) {
+        const customerId = e.target.dataset.customerId;
+        currentCustomer = customers.find(c => c.id == customerId);
+        if (currentCustomer) {
+            document.getElementById('customer-display').classList.remove('hidden');
+            document.getElementById('customer-name').textContent = currentCustomer.name;
+            hideModal('customers-modal');
+        }
+    }
+}
+
+function handleRemoveCustomer() {
+    currentCustomer = null;
+    document.getElementById('customer-display').classList.add('hidden');
+    document.getElementById('customer-name').textContent = '';
+}
+
+function handleGenerateReport() {
+    const startDateInput = document.getElementById('report-start-date').value;
+    const endDateInput = document.getElementById('report-end-date').value;
+    if (!startDateInput || !endDateInput) { showToast("Please select both start and end dates.", "error"); return; }
+    const startDate = new Date(startDateInput);
+    const endDate = new Date(endDateInput);
+    if (startDate > endDate) { showToast("Start date cannot be after end date.", "error"); return; }
+    const filteredOrders = allOrders.filter(order => {
+        const orderDate = new Date(order.timestamp);
+        return orderDate >= startDate && orderDate <= new Date(endDate.getTime() + 24*60*60*1000);
+    });
+    if (filteredOrders.length === 0) {
+        showToast("No orders found in this date range.", "info");
+        document.getElementById('report-results').classList.add('hidden');
+        return;
+    }
+    const totalRevenue = filteredOrders.reduce((sum, order) => sum + order.total, 0);
+    const totalOrders = filteredOrders.length;
+    const itemSales = {};
+    filteredOrders.forEach(order => {
+        order.items.forEach(item => {
+            if (!itemSales[item.id]) itemSales[item.id] = { name: item.name, quantity: 0, revenue: 0 };
+            itemSales[item.id].quantity += item.quantity;
+            itemSales[item.id].revenue += item.total;
+        });
+    });
+    const bestSellingItems = Object.values(itemSales).sort((a, b) => b.quantity - a.quantity).slice(0, 10);
+    document.getElementById('report-revenue').textContent = totalRevenue.toFixed(2);
+    document.getElementById('report-orders').textContent = totalOrders;
+    const bestSellingList = document.getElementById('best-selling-list');
+    bestSellingList.innerHTML = bestSellingItems.map((item, index) => `<div class="flex items-center justify-between p-2 bg-gray-50 rounded-lg"><div class="flex-1"><p class="font-medium text-sm">${index + 1}. ${item.name}</p><p class="text-xs text-gray-600">Qty: ${item.quantity} | Revenue: ₹${item.revenue.toFixed(2)}</p></div></div>`).join('');
+    document.getElementById('report-results').classList.remove('hidden');
 }
 
 function handlePrintReceipt() {
