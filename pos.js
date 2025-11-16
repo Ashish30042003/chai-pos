@@ -21,7 +21,7 @@ const defaultMenuItems = [
     { id: 'samosa', name: 'समोसा', price: 12, icon: '🥟', stock: 60 }
 ];
 
-let menuItems = [], currentOrder = [], allOrders = [], customers = [], lastReceiptData = null, currentCustomer = null, currentDiscountPercentage = 0, currentUser = null, isGuestMode = false;
+let menuItems = [], currentOrder = [], allOrders = [], customers = [], lastReceiptData = null, currentCustomer = null, currentDiscountPercentage = 0;
 
 document.addEventListener('DOMContentLoaded', initializeApp);
 
@@ -43,17 +43,17 @@ async function initializeApp() {
         await loadCloudData();
     }
 
+    document.getElementById('store-title').textContent = defaultConfig.store_name;
+    document.getElementById('currency-display').textContent = defaultConfig.currency_symbol;
+    document.getElementById('currency-subtotal').textContent = defaultConfig.currency_symbol;
+    document.getElementById('currency-total').textContent = defaultConfig.currency_symbol;
+
     renderAll();
     setupEventListeners();
 }
 
 function renderAll() {
     renderMenuItems();
-    document.getElementById('store-title').textContent = defaultConfig.store_name;
-    document.getElementById('currency-display').textContent = defaultConfig.currency_symbol;
-    document.getElementById('currency-subtotal').textContent = defaultConfig.currency_symbol;
-    document.getElementById('currency-total').textContent = defaultConfig.currency_symbol;
-    document.getElementById('currency-discount').textContent = defaultConfig.currency_symbol;
     renderManageItems();
     renderCustomerList();
     renderOrderHistory();
@@ -392,7 +392,6 @@ async function handleCompleteOrder() {
             subtotal: orderData.subtotal,
             discount_percentage: orderData.discountPercentage,
             discount_amount: orderData.discountAmount,
-            items: orderData.items,
             total: orderData.total,
             created_at: orderData.timestamp
         });
@@ -750,6 +749,19 @@ let deferredPrompt;
 window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
+    
+    // Show install button/prompt to user
+    console.log('✓ PWA install available - Users can "Add to Home Screen"');
+    
+    // Optional: Add a banner suggesting installation
+    const installBanner = document.createElement('div');
+    installBanner.className = 'fixed top-0 left-0 right-0 bg-blue-600 text-white p-4 text-center z-40 flex justify-between items-center';
+    installBanner.innerHTML = `
+        <span>📱 Install Chai POS app on your home screen for quick access!</span>
+        <button onclick="this.parentElement.remove()" class="ml-4 bg-blue-800 px-3 py-1 rounded hover:bg-blue-900">
+            Dismiss
+        </button>
+    `;
     
     // Only show if not already installed
     if (window.matchMedia('(display-mode: standalone)').matches === false) {

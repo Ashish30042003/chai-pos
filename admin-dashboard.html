@@ -318,15 +318,6 @@
         </div>
     </div>
 
-    <script src="admin-ui.js"></script>
     <script src="admin-dashboard.js"></script>
-    <script>
-        async function handleLogout() {
-            // This function is also defined in admin-dashboard.js, but we ensure it's here.
-            const { error } = await supabase.auth.signOut();
-            localStorage.clear();
-            window.location.href = '/';
-        }
-    </script>
 </body>
 </html>

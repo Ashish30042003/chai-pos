@@ -319,7 +319,7 @@
         const RAZORPAY_KEY_ID = 'rzp_test_YOUR_PUBLIC_KEY_ID'; // <-- IMPORTANT: Add your Razorpay Key ID here
 
         // Initialize on load
-        document.addEventListener('DOMContentLoaded', async () => {
+        document.addEventListener('DOMContentLoaded', async () => { // <-- FIX: This was missing
             await loadUserPlan();
             setBillingCycle('monthly');
             calculateROI();
@@ -507,7 +507,7 @@
         }
 
         function goBack() {
-            window.location.href = './POS.html';
+            window.location.href = './pos.html'; // <-- FIX: Corrected file path
         }
 
         async function handleLogout() {

@@ -258,46 +258,5 @@
   </div>
 
   <script src="pos.js"></script>
-  
-  <script>
-    // Show current plan badge immediately
-    function showCurrentPlanBadge() {
-      let currentPlan = localStorage.getItem('userPlan') || 'Free';
-      const badge = document.getElementById('current-plan-badge');
-      const planName = document.getElementById('plan-name');
-      if (badge && planName) {
-        planName.textContent = currentPlan;
-        badge.classList.remove('hidden');
-      }
-    }
-    
-    // Call immediately (don't wait for DOMContentLoaded)
-    showCurrentPlanBadge();
-    
-    // Also initialize feature gating after page load
-    document.addEventListener('DOMContentLoaded', async () => {
-      try {
-        showCurrentPlanBadge(); // Double check
-        
-        // Initialize feature gating if Supabase is ready
-        if (window.supabase) {
-          try {
-            const { data: { user } } = await window.supabase.auth.getUser();
-            if (user && window.featureGate) {
-              await featureGate.initializeFromUser(window.supabase, user.id);
-            }
-          } catch (error) {
-            // Demo mode - no auth, that's OK
-            let currentPlanLevel = localStorage.getItem('userPlanLevel') || 'free';
-            if (window.featureGate) {
-              window.featureGate.userPlan = currentPlanLevel;
-            }
-          }
-        }
-      } catch (error) {
-        console.log('Init note:', error.message);
-      }
-    });
-  </script>
 </body>
 </html>

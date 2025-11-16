@@ -38,7 +38,7 @@ async function authenticateUser() {
     const isAdmin = await window.EnterpriseSystem.adminDashboard.verifyAdminAccess(supabase, user.id);
     if (!isAdmin) {
       alert('Access Denied. You do not have permission to view this page.');
-      window.location.href = '/POS.html'; // Redirect non-admins
+      window.location.href = '/'; // Redirect non-admins to the login page
       return;
     }
     
@@ -46,7 +46,7 @@ async function authenticateUser() {
     
   } catch (error) {
     console.error('Authentication error:', error);
-    window.location.href = '/POS.html';
+    window.location.href = '/';
   }
 }
 
@@ -58,6 +58,16 @@ function showSection(section) {
     el.classList.add('hidden');
   });
   
+  // Update active tab
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.remove('bg-amber-800');
+  });
+  const activeBtn = document.querySelector(`.nav-btn[onclick="showSection('${section}')"]`);
+  if (activeBtn) {
+    activeBtn.classList.add('bg-amber-800');
+  }
+  document.getElementById('page-title').textContent = section.charAt(0).toUpperCase() + section.slice(1);
+
   // Show selected section
   const sectionEl = document.getElementById(`${section}-section`);
   if (sectionEl) {
@@ -90,6 +100,22 @@ function showError(message) {
   showToast(message, 'error');
 }
 
+function showLoading(sectionId) {
+    const section = document.getElementById(sectionId);
+    if (section) {
+        const table = section.querySelector('tbody');
+        if (table) {
+            table.innerHTML = `<tr><td colspan="10" class="py-8 text-center text-gray-500">Loading...</td></tr>`;
+        }
+    }
+}
+
+function hideLoading(sectionId) {
+    // The loading indicator is inside the table body, which gets replaced by content.
+    // This function is kept for consistency, but the main logic is in the rendering functions.
+}
+
+
 // ==================== DASHBOARD ====================
 
 async function loadDashboard() {
@@ -105,7 +131,7 @@ async function loadDashboard() {
     document.getElementById('stat-avg-order').textContent = (stats.avgOrderValue || 0).toLocaleString();
     
     // Load recent data
-    // The dashboard view uses the same table as the subscribers/payments view, so we load the full data.
+    // The dashboard view can show a snippet of recent subscribers.
     await loadSubscribers(5); // Load 5 most recent subscribers
     
     // Render charts
@@ -116,7 +142,7 @@ async function loadDashboard() {
     console.error('Error loading dashboard:', error);
     showError('Could not load dashboard data. Please try again later.');
   } finally {
-    hideLoading('dashboard-section');
+    // hideLoading is implicitly handled by content rendering.
   }
 }
 
@@ -205,8 +231,8 @@ async function loadSubscribers(limit = 50) {
         <td class="px-4 py-3">${sub.users?.email || sub.user_id.substring(0, 8) + '...'}</td>
         <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getPlanBadgeClass(sub.plan)}">${sub.plan.toUpperCase()}</span></td>
         <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getStatusBadgeClass(sub.status)}">${sub.status.toUpperCase()}</span></td>
-        <td class="px-4 py-3">${new Date(sub.start_date).toLocaleDateString()}</td>
-        <td class="px-4 py-3">${new Date(sub.renewal_date).toLocaleDateString()}</td>
+        <td class="px-4 py-3">${new Date(sub.start_date).toLocaleDateDateString()}</td>
+        <td class="px-4 py-3">${sub.next_billing_date ? new Date(sub.next_billing_date).toLocaleDateString() : 'N/A'}</td>
         <td class="px-4 py-3">${new Date(sub.created_at).toLocaleDateString()}</td>
         <td class="px-4 py-3">
           <button onclick="manageSubscription('${sub.user_id}')" class="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 text-sm">Manage</button>
