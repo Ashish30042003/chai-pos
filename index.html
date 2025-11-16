@@ -80,7 +80,7 @@
         (async () => {
             const user = await auth.getCurrentUser();
             if (user) {
-                window.location.href = './POS.html';
+                window.location.href = './pos.html';
             }
         })();
 
@@ -121,7 +121,7 @@
             if (result.success) {
                 showSuccess('login-success', result.message);
                 setTimeout(() => {
-                    window.location.href = './POS.html';
+                    window.location.href = './pos.html';
                 }, 1500);
             } else {
                 showError('login-error', result.error);
@@ -167,7 +167,7 @@
         // Demo Mode
         document.getElementById('demo-btn').addEventListener('click', () => {
             localStorage.setItem('isGuestMode', 'true');
-            window.location.href = './POS.html';
+            window.location.href = './pos.html';
         });
 
         function showError(elementId, message) {

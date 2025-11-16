@@ -6,7 +6,7 @@
 const CACHE_NAME = 'chai-pos-v1';
 const urlsToCache = [
   '/',
-  '/POS.html',
+  '/pos.html',
   '/pricing.html',
   '/admin-dashboard.html',
   '/manifest.json'
@@ -84,7 +84,7 @@ self.addEventListener('fetch', (event) => {
           })
           .catch(() => {
             // Return offline page or cached response
-            return caches.match('/POS.html');
+            return caches.match('/pos.html');
           });
       })
   );
