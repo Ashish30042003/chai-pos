@@ -6,9 +6,9 @@
     <title>Chai POS - Login</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="login.css">
-    <!-- The enterprise-system.js file contains the secure AuthenticationManager -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="enterprise-system.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+    <script src="enterprise-system.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide/dist/umd/lucide.min.js" defer></script>
 </head>
 <body>
     <div class="login-container">
@@ -66,121 +66,121 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/lucide/dist/umd/lucide.min.js"></script>
-
     <script>
-        lucide.createIcons();
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
 
-        // ==================== UI HANDLERS ====================
+            // ==================== UI HANDLERS ====================
 
-        // Use the secure authManager from enterprise-system.js
-        const auth = window.EnterpriseSystem.authManager;
+            // Use the secure authManager from enterprise-system.js
+            const auth = window.EnterpriseSystem.authManager;
 
-        // Check if user is already logged in and redirect
-        (async () => {
-            const user = await auth.getCurrentUser();
-            if (user) {
-                window.location.href = './pos.html';
-            }
-        })();
-
-        // Tab switching
-        const loginTabBtn = document.getElementById('login-tab-btn');
-        const signupTabBtn = document.getElementById('signup-tab-btn');
-        const loginSection = document.getElementById('login-section');
-        const signupSection = document.getElementById('signup-section');
-
-        loginTabBtn.addEventListener('click', () => {
-            loginSection.style.display = 'block';
-            signupSection.style.display = 'none';
-            loginTabBtn.classList.add('active');
-            signupTabBtn.classList.remove('active');
-        });
-
-        signupTabBtn.addEventListener('click', () => {
-            loginSection.style.display = 'none';
-            signupSection.style.display = 'block';
-            signupTabBtn.classList.add('active');
-            loginTabBtn.classList.remove('active');
-        });
-
-        // Login Handler
-        document.getElementById('login-btn').addEventListener('click', async () => {
-            const email = document.getElementById('email-input').value.trim();
-            const password = document.getElementById('password-input').value;
-
-            document.getElementById('login-error').style.display = 'none';
-            document.getElementById('login-success').style.display = 'none';
-
-            if (!email || !password) {
-                showError('login-error', 'Please fill all fields');
-                return;
-            }
-
-            const result = await auth.signIn(email, password);
-            if (result.success) {
-                showSuccess('login-success', result.message);
-                setTimeout(() => {
+            // Check if user is already logged in and redirect
+            (async () => {
+                const user = await auth.getCurrentUser();
+                if (user) {
                     window.location.href = './pos.html';
-                }, 1500);
-            } else {
-                showError('login-error', result.error);
+                }
+            })();
+
+            // Tab switching
+            const loginTabBtn = document.getElementById('login-tab-btn');
+            const signupTabBtn = document.getElementById('signup-tab-btn');
+            const loginSection = document.getElementById('login-section');
+            const signupSection = document.getElementById('signup-section');
+
+            loginTabBtn.addEventListener('click', () => {
+                loginSection.style.display = 'block';
+                signupSection.style.display = 'none';
+                loginTabBtn.classList.add('active');
+                signupTabBtn.classList.remove('active');
+            });
+
+            signupTabBtn.addEventListener('click', () => {
+                loginSection.style.display = 'none';
+                signupSection.style.display = 'block';
+                signupTabBtn.classList.add('active');
+                loginTabBtn.classList.remove('active');
+            });
+
+            // Login Handler
+            document.getElementById('login-btn').addEventListener('click', async () => {
+                const email = document.getElementById('email-input').value.trim();
+                const password = document.getElementById('password-input').value;
+
+                document.getElementById('login-error').style.display = 'none';
+                document.getElementById('login-success').style.display = 'none';
+
+                if (!email || !password) {
+                    showError('login-error', 'Please fill all fields');
+                    return;
+                }
+
+                const result = await auth.signIn(email, password);
+                if (result.success) {
+                    showSuccess('login-success', result.message);
+                    setTimeout(() => {
+                        window.location.href = './pos.html';
+                    }, 1500);
+                } else {
+                    showError('login-error', result.error);
+                }
+            });
+
+            // Sign Up Handler
+            document.getElementById('signup-btn').addEventListener('click', async () => {
+                const storeName = document.getElementById('store-name-input').value.trim();
+                const email = document.getElementById('signup-email-input').value.trim();
+                const password = document.getElementById('signup-password-input').value;
+                const confirmPassword = document.getElementById('confirm-password-input').value;
+
+                document.getElementById('signup-error').style.display = 'none';
+                document.getElementById('signup-success').style.display = 'none';
+
+                if (!storeName || !email || !password || !confirmPassword) {
+                    showError('signup-error', 'Please fill all fields');
+                    return;
+                }
+                if (password !== confirmPassword) {
+                    showError('signup-error', 'Passwords do not match');
+                    return;
+                }
+
+                const result = await auth.signUp(email, password, { store_name: storeName });
+                if (result.success) {
+                    showSuccess('signup-success', 'Account created! Please check your email to verify and then log in.');
+                    setTimeout(() => {
+                        // Switch to login tab and pre-fill email
+                        loginSection.style.display = 'block';
+                        signupSection.style.display = 'none';
+                        loginTabBtn.classList.add('active');
+                        signupTabBtn.classList.remove('active');
+                        document.getElementById('email-input').value = email;
+                        document.getElementById('password-input').value = '';
+                    }, 3000);
+                } else {
+                    showError('signup-error', result.error);
+                }
+            });
+
+            // Demo Mode
+            document.getElementById('demo-btn').addEventListener('click', () => {
+                localStorage.setItem('isGuestMode', 'true');
+                window.location.href = './pos.html';
+            });
+
+            function showError(elementId, message) {
+                const el = document.getElementById(elementId);
+                el.textContent = '❌ ' + (message || 'An unknown error occurred.');
+                el.style.display = 'block';
+            }
+
+            function showSuccess(elementId, message) {
+                const el = document.getElementById(elementId);
+                el.textContent = '✅ ' + message;
+                el.style.display = 'block';
             }
         });
-
-        // Sign Up Handler
-        document.getElementById('signup-btn').addEventListener('click', async () => {
-            const storeName = document.getElementById('store-name-input').value.trim();
-            const email = document.getElementById('signup-email-input').value.trim();
-            const password = document.getElementById('signup-password-input').value;
-            const confirmPassword = document.getElementById('confirm-password-input').value;
-
-            document.getElementById('signup-error').style.display = 'none';
-            document.getElementById('signup-success').style.display = 'none';
-
-            if (!storeName || !email || !password || !confirmPassword) {
-                showError('signup-error', 'Please fill all fields');
-                return;
-            }
-            if (password !== confirmPassword) {
-                showError('signup-error', 'Passwords do not match');
-                return;
-            }
-
-            const result = await auth.signUp(email, password, { store_name: storeName });
-            if (result.success) {
-                showSuccess('signup-success', 'Account created! Please check your email to verify and then log in.');
-                setTimeout(() => {
-                    // Switch to login tab and pre-fill email
-                    loginSection.style.display = 'block';
-                    signupSection.style.display = 'none';
-                    loginTabBtn.classList.add('active');
-                    signupTabBtn.classList.remove('active');
-                    document.getElementById('email-input').value = email;
-                    document.getElementById('password-input').value = '';
-                }, 3000);
-            } else {
-                showError('signup-error', result.error);
-            }
-        });
-
-        // Demo Mode
-        document.getElementById('demo-btn').addEventListener('click', () => {
-            localStorage.setItem('isGuestMode', 'true');
-            window.location.href = './pos.html';
-        });
-
-        function showError(elementId, message) {
-            const el = document.getElementById(elementId);
-            el.textContent = '❌ ' + (message || 'An unknown error occurred.');
-            el.style.display = 'block';
-        }
-
-        function showSuccess(elementId, message) {
-            const el = document.getElementById(elementId);
-            el.textContent = '✅ ' + message;
-            el.style.display = 'block';
-        }
     </script>
 </body>
 </html>
