@@ -1,7 +1,7 @@
 // Supabase Configuration
 const SUPABASE_URL = 'https://stxehkasvwxkbpoiifir.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0eGVoa2Fzdnd4a2Jwb2lpZmlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5MjIxMDgsImV4cCI6MjA3ODQ5ODEwOH0.Fl6kEg99OuveCLrGp2DdECgxrVEooovn6QgKqRZokZY';
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let supabase;
 
 const defaultConfig = {
     store_name: "चहा कॉर्नर POS",
@@ -26,6 +26,7 @@ let currentUser = null, isGuestMode = false;
 document.addEventListener('DOMContentLoaded', initializeApp);
 
 async function initializeApp() {
+    supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const { data: { user } } = await supabase.auth.getUser();
     currentUser = user;
     isGuestMode = localStorage.getItem('isGuestMode') === 'true';
@@ -57,7 +58,7 @@ async function initializeApp() {
 function setupSettingsModal() {
     const settingsContent = document.querySelector('#settings-modal .flex-1');
     if (!settingsContent) return;
-    
+
     settingsContent.innerHTML = `
         <div class="space-y-6">
             <div>
@@ -70,7 +71,7 @@ function setupSettingsModal() {
                     <button id="add-item-btn" class="col-span-2 bg-green-600 text-white p-2 rounded hover:bg-green-700">Add Item</button>
                 </div>
             </div>
-            
+
             <div>
                 <h3 class="text-lg font-semibold text-amber-800 mb-4">Manage Items</h3>
                 <div id="manage-items-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
@@ -204,25 +205,25 @@ function updateOrderTotal() {
 function renderReceipt(orderData) {
     const printArea = document.getElementById('print-area');
     if (!printArea) return;
-    
+
     const orderDate = new Date(orderData.timestamp);
     const dateStr = orderDate.toLocaleDateString('en-IN');
     const timeStr = orderDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-    
+
     const itemsHTML = orderData.items.map(item => `
         <div class="flex justify-between py-1 border-b border-dashed">
             <span>${item.name} x${item.quantity}</span>
             <span>₹${item.total.toFixed(2)}</span>
         </div>
     `).join('');
-    
+
     const discountHTML = orderData.discountPercentage > 0 ? `
         <div class="flex justify-between py-1">
             <span>Discount (${orderData.discountPercentage}%)</span>
             <span>-₹${orderData.discountAmount.toFixed(2)}</span>
         </div>
     ` : '';
-    
+
     printArea.innerHTML = `
         <div class="text-center mb-4">
             <div class="text-xl font-bold">${defaultConfig.store_name}</div>
@@ -267,9 +268,9 @@ function renderManageItems() {
     const container = document.getElementById('manage-items-list');
     if (!container) return;
     container.innerHTML = '';
-    if (menuItems.length === 0) { 
-        container.innerHTML = '<p class="text-gray-500 text-sm">No items found.</p>'; 
-        return; 
+    if (menuItems.length === 0) {
+        container.innerHTML = '<p class="text-gray-500 text-sm">No items found.</p>';
+        return;
     }
     menuItems.forEach(item => {
         const itemElement = document.createElement('div');
@@ -351,13 +352,13 @@ function setupEventListeners() {
     document.getElementById('mobile-complete-order').addEventListener('click', handleCompleteOrder);
     document.getElementById('open-settings-btn').addEventListener('click', () => showModal('settings-modal'));
     document.getElementById('close-settings-btn').addEventListener('click', () => hideModal('settings-modal'));
-    
+
     // Settings modal event delegation
     document.getElementById('settings-modal').addEventListener('click', (e) => {
         if (e.target.id === 'add-item-btn') handleAddNewItem();
         if (e.target.closest('.edit-item-btn')) handleManageItemsClick(e);
     });
-    
+
     document.getElementById('open-history-btn').addEventListener('click', () => showModal('history-modal'));
     document.getElementById('close-history-btn').addEventListener('click', () => hideModal('history-modal'));
     document.getElementById('history-date-picker').addEventListener('change', renderOrderHistory);
@@ -475,12 +476,12 @@ async function handleCompleteOrder() {
         hideLoading(); 
         renderCurrentOrder(); 
         updateDailyTotal(); 
-        renderOrderHistory(); 
+        renderOrderHistory();
         renderMenuItems(); 
         renderManageItems();
         hideModal('mobile-order-modal'); 
         showSuccess();
-        renderReceipt(orderData); 
+        renderReceipt(orderData);
         showModal('receipt-modal');
     }, 500);
 }
@@ -503,14 +504,14 @@ async function handleAddNewItem() {
     const price = parseFloat(document.getElementById('new-item-price').value);
     const icon = document.getElementById('new-item-icon').value;
     const stock = parseInt(document.getElementById('new-item-stock').value);
-    
+
     if (!name || isNaN(price) || !icon || isNaN(stock)) {
         showToast("Fill all fields correctly.", "error");
         return;
     }
-    if (price <= 0 || stock < 0) { 
-        showToast("Price and stock must be positive.", "error"); 
-        return; 
+    if (price <= 0 || stock < 0) {
+        showToast("Price and stock must be positive.", "error");
+        return;
     }
 
     const newItemData = { name, price, icon, stock, user_id: currentUser ? currentUser.id : 'guest' };
@@ -525,9 +526,9 @@ async function handleAddNewItem() {
     } else {
         menuItems.push({ ...newItemData, id: `local-${Date.now()}` });
     }
-    
+
     saveMenuToStorage();
-    renderMenuItems(); 
+    renderMenuItems();
     renderManageItems();
     document.getElementById('new-item-name').value = '';
     document.getElementById('new-item-price').value = '';
@@ -545,12 +546,12 @@ async function handleManageItemsClick(e) {
             const name = prompt("Edit name:", item.name);
             const price = prompt("Edit price:", item.price);
             const stock = prompt("Edit stock:", item.stock);
-            
+
             if (name && price && stock) {
                 item.name = name;
                 item.price = parseFloat(price);
                 item.stock = parseInt(stock);
-                
+
                 if (currentUser && !isGuestMode) {
                     await supabase.from('menu_items').update({ name, price: item.price, stock: item.stock }).eq('id', id);
                 }
@@ -613,33 +614,33 @@ function handleRemoveCustomer() {
 function handleGenerateReport() {
     const startDateInput = document.getElementById('report-start-date').value;
     const endDateInput = document.getElementById('report-end-date').value;
-    if (!startDateInput || !endDateInput) { 
-        showToast("Select both dates.", "error"); 
-        return; 
+    if (!startDateInput || !endDateInput) {
+        showToast("Select both dates.", "error");
+        return;
     }
-    
+
     const startDate = new Date(startDateInput);
     const endDate = new Date(endDateInput);
-    if (startDate > endDate) { 
-        showToast("Start date cannot be after end date.", "error"); 
-        return; 
+    if (startDate > endDate) {
+        showToast("Start date cannot be after end date.", "error");
+        return;
     }
-    
+
     const filteredOrders = allOrders.filter(order => {
         const orderDate = new Date(order.timestamp);
         return orderDate >= startDate && orderDate <= new Date(endDate.getTime() + 24*60*60*1000);
     });
-    
+
     if (filteredOrders.length === 0) {
         showToast("No orders in this range.", "info");
         document.getElementById('report-results').classList.add('hidden');
         return;
     }
-    
+
     const totalRevenue = filteredOrders.reduce((sum, order) => sum + order.total, 0);
     const totalOrders = filteredOrders.length;
     const itemSales = {};
-    
+
     filteredOrders.forEach(order => {
         order.items.forEach(item => {
             if (!itemSales[item.id]) itemSales[item.id] = { name: item.name, quantity: 0, revenue: 0 };
@@ -647,11 +648,11 @@ function handleGenerateReport() {
             itemSales[item.id].revenue += item.total;
         });
     });
-    
+
     const bestSellingItems = Object.values(itemSales).sort((a, b) => b.quantity - a.quantity).slice(0, 10);
     document.getElementById('report-revenue').textContent = totalRevenue.toFixed(2);
     document.getElementById('report-orders').textContent = totalOrders;
-    
+
     const bestSellingList = document.getElementById('best-selling-list');
     bestSellingList.innerHTML = bestSellingItems.map((item, index) => `
         <div class="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
@@ -661,7 +662,7 @@ function handleGenerateReport() {
             </div>
         </div>
     `).join('');
-    
+
     document.getElementById('report-results').classList.remove('hidden');
 }
 
@@ -679,7 +680,10 @@ function showModal(modalId) {
         if (modalContent) modalContent.classList.remove('scale-95', 'opacity-0', 'translate-y-full');
     }, 10);
     if (modalId === 'history-modal') renderOrderHistory();
-    if (modalId === 'settings-modal') renderManageItems();
+    if (modalId === 'settings-modal') {
+        setupSettingsModal();
+        renderManageItems();
+    }
     if (modalId === 'reports-modal') {
         const today = new Date().toISOString().split('T')[0];
         document.getElementById('report-start-date').value = today;

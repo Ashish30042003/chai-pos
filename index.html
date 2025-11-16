@@ -78,7 +78,7 @@
             (async () => {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
-                    window.location.href = './pos.html';
+                    window.location.href = './POS.html';
                 }
             })();
 
@@ -199,7 +199,7 @@
             // Demo Mode
             document.getElementById('demo-btn').addEventListener('click', () => {
                 localStorage.setItem('isGuestMode', 'true');
-                window.location.href = './pos.html';
+                window.location.href = './POS.html';
             });
 
             // Enter key handling
