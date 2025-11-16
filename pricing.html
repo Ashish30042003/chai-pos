@@ -355,7 +355,7 @@
             }
         
             // Update the header display for the current plan from the manager's plans
-            const planDetails = SUBSCRIPTION_PLANS[currentPlan];
+            const planDetails = subManager.subscriptionPlans[currentPlan];
             if (planDetails) {
                 document.getElementById('current-plan-name').textContent = planDetails.name;
                 const priceText = planDetails.price > 0 ? `/mo` : '';
@@ -408,8 +408,8 @@
             if (result.success) {
                 alert('✅ Payment Successful! Your plan has been upgraded.');
                 // Update UI to reflect the new plan
-                currentPlan = plan;
-                localStorage.setItem('userPlan', SUBSCRIPTION_PLANS[plan].name);
+                subManager.userSubscription.plan = plan;
+                localStorage.setItem('userPlan', subManager.subscriptionPlans[plan].name);
                 localStorage.setItem('userPlanLevel', plan);
                 updatePlanDisplay();
             }

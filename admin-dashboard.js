@@ -39,15 +39,13 @@ async function authenticateUser() {
     if (!isAdmin) {
       alert('Access Denied. You do not have permission to view this page.');
       window.location.href = '/'; // Redirect non-admins to the login page
-      return;
     }
     
     document.getElementById('user-email').textContent = user.email;
     
   } catch (error) {
     console.error('Authentication error:', error);
-    window.location.href = '/';
-  }
+    window.location.href = '/pos.html';
 }
 
 // ==================== NAVIGATION ====================
@@ -230,10 +228,8 @@ async function loadSubscribers(limit = 50) {
       <tr class="hover:bg-gray-50">
         <td class="px-4 py-3">${sub.users?.email || sub.user_id.substring(0, 8) + '...'}</td>
         <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getPlanBadgeClass(sub.plan)}">${sub.plan.toUpperCase()}</span></td>
-        <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getStatusBadgeClass(sub.status)}">${sub.status.toUpperCase()}</span></td>
-        <td class="px-4 py-3">${new Date(sub.start_date).toLocaleDateDateString()}</td>
+        <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getStatusBadgeClass(sub.status)}">${sub.status.toUpperCase()}</span></td>        <td class="px-4 py-3">${new Date(sub.start_date).toLocaleDateString()}</td>
         <td class="px-4 py-3">${sub.next_billing_date ? new Date(sub.next_billing_date).toLocaleDateString() : 'N/A'}</td>
-        <td class="px-4 py-3">${new Date(sub.created_at).toLocaleDateString()}</td>
         <td class="px-4 py-3">
           <button onclick="manageSubscription('${sub.user_id}')" class="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 text-sm">Manage</button>
         </td>

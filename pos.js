@@ -392,6 +392,7 @@ async function handleCompleteOrder() {
             subtotal: orderData.subtotal,
             discount_percentage: orderData.discountPercentage,
             discount_amount: orderData.discountAmount,
+            items: orderData.items, // <-- CRITICAL FIX: Save order items to the database
             total: orderData.total,
             created_at: orderData.timestamp
         });
