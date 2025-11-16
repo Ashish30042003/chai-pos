@@ -357,10 +357,10 @@ class AdminDashboardManager {
      * @param {string} userId - The ID of the user.
      * @returns {boolean} True if the user is an admin, false otherwise.
      */
-    async verifyAdminAccess(userId) {
-        if (!this.supabaseClient) return false;
+    async verifyAdminAccess(supabaseClient, userId) {
+        if (!supabaseClient) return false;
         try {
-            const { data, error } = await this.supabaseClient
+            const { data, error } = await supabaseClient
                 .from('admin_users')
                 .select('*')
                 .eq('user_id', userId)

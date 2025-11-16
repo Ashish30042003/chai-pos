@@ -35,7 +35,7 @@ async function authenticateUser() {
     currentUser = user;
     
     // CRITICAL: Verify if the user is an admin.
-    const isAdmin = await window.EnterpriseSystem.adminDashboard.verifyAdminAccess(user.id);
+    const isAdmin = await window.EnterpriseSystem.adminDashboard.verifyAdminAccess(supabase, user.id);
     if (!isAdmin) {
       alert('Access Denied. You do not have permission to view this page.');
       window.location.href = '/POS.html'; // Redirect non-admins
@@ -202,7 +202,7 @@ async function loadSubscribers(limit = 50) {
     
     tbody.innerHTML = subscriptions.map(sub => `
       <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${sub.users.email || sub.user_id.substring(0, 8) + '...'}</td>
+        <td class="px-4 py-3">${sub.users?.email || sub.user_id.substring(0, 8) + '...'}</td>
         <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getPlanBadgeClass(sub.plan)}">${sub.plan.toUpperCase()}</span></td>
         <td class="px-4 py-3"><span class="px-3 py-1 rounded-full text-sm font-semibold ${getStatusBadgeClass(sub.status)}">${sub.status.toUpperCase()}</span></td>
         <td class="px-4 py-3">${new Date(sub.start_date).toLocaleDateString()}</td>
@@ -270,7 +270,7 @@ async function loadOrders(limit = 50) {
     
     tbody.innerHTML = orders.map(o => `
       <tr class="hover:bg-gray-50">
-        <td class="px-4 py-3">${o.users.email || o.user_id.substring(0, 8) + '...'}</td>
+        <td class="px-4 py-3">${o.users?.email || o.user_id.substring(0, 8) + '...'}</td>
         <td class="px-4 py-3">₹${o.total || 0}</td>
         <td class="px-4 py-3">${o.items?.length || 0}</td>
         <td class="px-4 py-3">${new Date(o.created_at).toLocaleDateString()}</td>

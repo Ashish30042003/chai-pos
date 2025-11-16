@@ -21,7 +21,7 @@ const defaultMenuItems = [
     { id: 'samosa', name: 'समोसा', price: 12, icon: '🥟', stock: 60 }
 ];
 
-let menuItems = [], currentOrder = [], allOrders = [], customers = [], lastReceiptData = null, currentCustomer = nullfalse;
+let menuItems = [], currentOrder = [], allOrders = [], customers = [], lastReceiptData = null, currentCustomer = null, currentDiscountPercentage = 0, currentUser = null, isGuestMode = false;
 
 document.addEventListener('DOMContentLoaded', initializeApp);
 
@@ -32,7 +32,6 @@ async function initializeApp() {
 
     if (!currentUser && !isGuestMode) {
         // If no user and not in guest mode, redirect to login
-        window.location.href = '/';
         return;
     }
 
@@ -44,17 +43,17 @@ async function initializeApp() {
         await loadCloudData();
     }
 
-    document.getElementById('store-title').textContent = defaultConfig.store_name;
-    document.getElementById('currency-display').textContent = defaultConfig.currency_symbol;
-    document.getElementById('currency-subtotal').textContent = defaultConfig.currency_symbol;
-    document.getElementById('currency-total').textContent = defaultConfig.currency_symbol;
-
     renderAll();
     setupEventListeners();
 }
 
 function renderAll() {
     renderMenuItems();
+    document.getElementById('store-title').textContent = defaultConfig.store_name;
+    document.getElementById('currency-display').textContent = defaultConfig.currency_symbol;
+    document.getElementById('currency-subtotal').textContent = defaultConfig.currency_symbol;
+    document.getElementById('currency-total').textContent = defaultConfig.currency_symbol;
+    document.getElementById('currency-discount').textContent = defaultConfig.currency_symbol;
     renderManageItems();
     renderCustomerList();
     renderOrderHistory();
@@ -210,11 +209,89 @@ function renderManageItems() {
         itemElement.innerHTML = `<div class="flex-1 min-w-0"><p class="font-medium text-sm truncate">${item.name} (${item.icon})</p><p class="text-xs text-gray-600">Price: ₹${item.price} | Stock: ${item.stock}</p></div><div class="ml-2"><button class="edit-item-btn text-blue-600 hover:text-blue-800 p-1" data-id="${item.id}" title="Edit Item"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button></div>`;
         container.appendChild(itemElement);
     });
-.i}rcclassName = 'p-3 bg-gray-100 rounded-lg flex justify-between items-center';
+}
+
+function renderOrderHistory() {
+    const container = document.getElementById('history-list');
+    if (!container) return;
+
+    const selectedDate = document.getElementById('history-date-picker').value;
+    const filteredOrders = allOrders.filter(order => {
+        const orderDate = new Date(order.timestamp).toISOString().split('T')[0];
+        return !selectedDate || orderDate === selectedDate;
+    });
+
+    if (filteredOrders.length === 0) {
+        container.innerHTML = '<p class="text-gray-500 text-sm">No orders found for this date.</p>';
+        return;
+    }
+
+    container.innerHTML = filteredOrders.map(order => {
+        const orderTime = new Date(order.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+        const itemsSummary = order.items.map(i => `${i.name} (x${i.quantity})`).join(', ');
+        return `
+            <div class="p-3 bg-gray-50 rounded-lg">
+                <div class="flex justify-between items-center">
+                    <p class="font-semibold text-sm">Order #${order.id.slice(-6)}</p>
+                    <p class="font-bold text-sm">₹${order.total.toFixed(2)}</p>
+                </div>
+                <p class="text-xs text-gray-600 mt-1">${orderTime} - ${itemsSummary}</p>
+            </div>
+        `;
+    }).join('');
+}
+
+function renderCustomerList() {
+    const container = document.getElementById('customer-list');
+    if (!container) return;
+    container.innerHTML = '';
+    if (customers.length === 0) {
+        container.innerHTML = '<p class="text-gray-500 text-sm">No customers added yet.</p>';
+        return;
+    }
+    customers.forEach(customer => {
+        const customerEl = document.createElement('div');
+        customerEl.className = 'p-3 bg-gray-100 rounded-lg flex justify-between items-center';
         customerEl.innerHTML = `
             <div>
-                <p class="font-semibold">${customer.name}<
-etElemdgddsil-enmentById('print-receipt-btn').addEventListener('click', handlePrintReceipt);
+                <p class="font-semibold">${customer.name}</p>
+                <p class="text-sm text-gray-600">${customer.phone || 'No phone number'}</p>
+            </div>
+            <button class="select-customer-btn bg-blue-500 text-white px-3 py-1 rounded-md text-sm hover:bg-blue-600" data-customer-id="${customer.id}">Select</button>
+        `;
+        container.appendChild(customerEl);
+    });
+}
+
+function setupEventListeners() {
+    document.getElementById('clear-order').addEventListener('click', clearOrder);
+    document.getElementById('complete-order').addEventListener('click', handleCompleteOrder);
+    document.getElementById('floating-cart-btn').addEventListener('click', () => showModal('mobile-order-modal'));
+    document.getElementById('close-mobile-order-btn').addEventListener('click', () => hideModal('mobile-order-modal'));
+    document.getElementById('mobile-clear-order').addEventListener('click', clearOrder);
+    document.getElementById('mobile-complete-order').addEventListener('click', handleCompleteOrder);
+    document.getElementById('apply-discount-btn').addEventListener('click', handleApplyDiscount);
+    document.getElementById('mobile-apply-discount-btn').addEventListener('click', handleApplyDiscount);
+    document.getElementById('open-settings-btn').addEventListener('click', () => showModal('settings-modal'));
+    document.getElementById('close-settings-btn').addEventListener('click', () => hideModal('settings-modal'));
+    document.getElementById('add-item-btn').addEventListener('click', handleAddNewItem);
+    document.getElementById('manage-items-list').addEventListener('click', handleManageItemsClick);
+    document.getElementById('close-edit-item-btn').addEventListener('click', () => hideModal('edit-item-modal'));
+    document.getElementById('update-item-btn').addEventListener('click', handleUpdateItem);
+    document.getElementById('delete-item-btn').addEventListener('click', handleRemoveItem);
+    document.getElementById('open-history-btn').addEventListener('click', () => showModal('history-modal'));
+    document.getElementById('close-history-btn').addEventListener('click', () => hideModal('history-modal'));
+    document.getElementById('history-date-picker').addEventListener('change', renderOrderHistory);
+    document.getElementById('open-reports-btn').addEventListener('click', () => showModal('reports-modal'));
+    document.getElementById('close-reports-btn').addEventListener('click', () => hideModal('reports-modal'));
+    document.getElementById('generate-report-btn').addEventListener('click', handleGenerateReport);
+    document.getElementById('open-customers-btn').addEventListener('click', () => showModal('customers-modal'));
+    document.getElementById('close-customers-btn').addEventListener('click', () => hideModal('customers-modal'));
+    document.getElementById('add-customer-btn').addEventListener('click', handleAddCustomer);
+    document.getElementById('customer-list').addEventListener('click', handleSelectCustomer);
+    document.getElementById('remove-customer-btn').addEventListener('click', handleRemoveCustomer);
+    document.getElementById('close-receipt-btn').addEventListener('click', () => hideModal('receipt-modal'));
+    document.getElementById('print-receipt-btn').addEventListener('click', handlePrintReceipt);
     ['settings-modal', 'history-modal', 'reports-modal', 'customers-modal', 'receipt-modal', 'mobile-order-modal', 'edit-item-modal'].forEach(id => {
         document.getElementById(id).addEventListener('click', (e) => { if (e.target.id === id) hideModal(id); });
     });
@@ -284,8 +361,9 @@ async function handleCompleteOrder() {
     const orderData = {
         id: `order-${Date.now()}`,
         items: [...currentOrder],
-         discountPercentage: currentDiscountPercentage,
-
+        subtotal,
+        discountPercentage: currentDiscountPercentage,
+        discountAmount,
         total: total,
         timestamp: orderTimestamp,
         user_id: currentUser ? currentUser.id : null,
@@ -314,6 +392,7 @@ async function handleCompleteOrder() {
             subtotal: orderData.subtotal,
             discount_percentage: orderData.discountPercentage,
             discount_amount: orderData.discountAmount,
+            items: orderData.items,
             total: orderData.total,
             created_at: orderData.timestamp
         });
@@ -353,7 +432,11 @@ async function handleAddNewItem() {
     const price = parseFloat(document.getElementById('new-item-price').value);
     const icon = document.getElementById('new-item-icon').value;
     const stock = parseInt(document.getElementById('new-item-stock').value);
-    if (!name || !    if (price <= 0 || stock < 0) { showToast("Price and stock must be positive numbers.", "error"); return; }
+    if (!name || isNaN(price) || !icon || isNaN(stock)) {
+        showToast("Please fill all fields correctly.", "error");
+        return;
+    }
+    if (price <= 0 || stock < 0) { showToast("Price and stock must be positive numbers.", "error"); return; }
 
     const newItemData = { name, price, icon, stock, user_id: currentUser.id };
 
@@ -362,6 +445,7 @@ async function handleAddNewItem() {
         if (error) {
             showToast('Failed to add item to cloud.', 'error');
             return;
+        }
         menuItems.push(data);
     } else {
         menuItems.push({ ...newItemData, id: `local-${Date.now()}` });
@@ -398,7 +482,7 @@ async function handleUpdateItem() {
     const icon = document.getElementById('edit-item-icon').value;
     const stock = parseInt(document.getElementById('edit-item-stock').value);
 
-    if (!name || !price || !icon || isNaN(stock)) {
+    if (!name || isNaN(price) || !icon || isNaN(stock)) {
         showToast("Please fill all fields correctly.", "error");
         return;
     }
@@ -416,7 +500,7 @@ async function handleUpdateItem() {
             console.error('Item update error:', error);
             return;
         }
-        const index = menuItems.findIndex(item => item.id === id);
+        const index = menuItems.findIndex(item => item.id == id);
         if (index !== -1) {
             menuItems[index] = data;
         }
@@ -500,6 +584,11 @@ function handleRemoveCustomer() {
     currentCustomer = null;
     document.getElementById('customer-display').classList.add('hidden');
     document.getElementById('customer-name').textContent = '';
+}
+
+function handleRemoveItemFromModal() {
+    // This function is a wrapper to be called from the modal's delete button
+    handleRemoveItem();
 }
 
 function handleGenerateReport() {
@@ -661,19 +750,6 @@ let deferredPrompt;
 window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    
-    // Show install button/prompt to user
-    console.log('✓ PWA install available - Users can "Add to Home Screen"');
-    
-    // Optional: Add a banner suggesting installation
-    const installBanner = document.createElement('div');
-    installBanner.className = 'fixed top-0 left-0 right-0 bg-blue-600 text-white p-4 text-center z-40 flex justify-between items-center';
-    installBanner.innerHTML = `
-        <span>📱 Install Chai POS app on your home screen for quick access!</span>
-        <button onclick="this.parentElement.remove()" class="ml-4 bg-blue-800 px-3 py-1 rounded hover:bg-blue-900">
-            Dismiss
-        </button>
-    `;
     
     // Only show if not already installed
     if (window.matchMedia('(display-mode: standalone)').matches === false) {
